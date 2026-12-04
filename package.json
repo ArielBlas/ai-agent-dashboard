@@ -9,7 +9,9 @@
     "lint": "next lint",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "db:migrate:profiles": "node scripts/migrate-profiles.mjs",
+    "test:auth": "node scripts/auth-smoke.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

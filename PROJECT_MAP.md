@@ -1,10 +1,10 @@
 # Project map
 
-Last verified: 2026-12-01. Read this index first; open only the source needed for the current task.
+Last verified: 2026-12-03. Read this index first; open only the source needed for the current task.
 
 ## Overview
 
-`ai-agent-dashboard` is currently a Next.js App Router scaffold, with React, strict TypeScript, Tailwind CSS v4, shadcn/Base UI components, Better Auth, and Drizzle ORM for PostgreSQL. Dependencies and scripts are defined in `package.json`; npm uses `package-lock.json`.
+`ai-agent-dashboard` is a Next.js App Router application, with React, strict TypeScript, Tailwind CSS v4, shadcn/Base UI components, Cloudhike managed Auth, and Drizzle ORM for Cloudhike PostgreSQL. Dependencies and scripts are defined in `package.json`; npm uses `package-lock.json`.
 
 ## Files and folders
 
@@ -13,23 +13,37 @@ Last verified: 2026-12-01. Read this index first; open only the source needed fo
 ├── AGENTS.md                       Agent workflow and token-saving rules
 ├── agent.md                        Pointer to canonical instructions
 ├── PROJECT_MAP.md                  This index and project memory
+├── AUTH_SETUP.md                   Cloudhike setup, auth flow, deployment and smoke testing
 ├── app/
-│   ├── page.tsx                    Home route; currently returns an empty div
+│   ├── page.tsx                    Redirect to dashboard or sign-in based on session
+│   ├── sign-in/page.tsx            Email/password and Google/GitHub sign-in
+│   ├── sign-up/page.tsx            Email/password and Google/GitHub sign-up
+│   ├── dashboard/page.tsx          Protected workspace with current user and sign-out
+│   ├── auth/callback/page.tsx      Clear OAuth fragment; exchange token for cookie
+│   ├── auth/callback/layout.tsx    No-referrer metadata for callback
 │   ├── layout.tsx                  Root HTML/body, metadata, global CSS import
 │   ├── globals.css                 Tailwind imports, theme tokens, global styles
-│   └── api/auth/[...better-auth]/route.ts  Better Auth GET/POST handlers
+│   └── api/auth/[...better-auth]/route.ts  Cloudhike proxy: email, OAuth, callback, logout
+├── components/auth/
+│   ├── auth-form.tsx               Shared responsive sign-in/sign-up form
+│   └── sign-out-button.tsx         Revoke session and return to sign-in
 ├── components/ui/                  Shared UI components (full filename index below)
 ├── hooks/
 │   ├── use-mobile.ts               Responsive viewport hook
 │   └── use-highlighted-code.ts     Client syntax-highlighting hook
 ├── lib/
-│   ├── auth.ts                     Better Auth server configuration
-│   ├── auth-client.ts              React auth client and public app URL
+│   ├── auth.ts                     Cloudhike server HTTP client, validated sessions, cookie settings
+│   ├── auth-client.ts              Same-origin client auth POST helper
 │   ├── highlighter.tsx             Shiki language loading and highlighting
+│   ├── user-profile.ts             Upsert verified identity before auth redirect
 │   └── utils.ts                    clsx + tailwind-merge cn helper
 ├── db/
 │   ├── index.ts                    PostgreSQL client, Drizzle instance, schema exports
-│   └── schema.ts                   users/posts tables and inferred TypeScript types
+│   ├── schema.ts                   users/posts scaffold and user_profiles schema/types
+│   └── migrations/0001_user_profiles.sql  Targeted, repeatable profile table migration
+├── scripts/
+│   ├── migrate-profiles.mjs        Apply profile migration using direct DB URL if set
+│   └── auth-smoke.mjs              Temporary account integration test and cleanup
 ├── package.json                   Dependencies and npm scripts
 ├── package-lock.json              Generated dependency lock; avoid reading for orientation
 ├── components.json                shadcn base-nova configuration and aliases
@@ -39,7 +53,8 @@ Last verified: 2026-12-01. Read this index first; open only the source needed fo
 ├── tsconfig.json                  Strict TypeScript; @/* resolves to repository root
 ├── .gitignore                     Dependencies, build output, local env exclusions
 ├── .env.example                   Environment template; inspect only when needed
-└── .env                           Local environment; never copy secrets into memory
+├── .env.local                     Ignored Cloudhike credentials; never print values
+└── .env                           Original local environment; never copy secrets
 ```
 
 Installed/generated directories: `node_modules/`; Next.js may create `.next/` and `next-env.d.ts`. These are not source to scan. `drizzle/` is configured as migration output but was not present at verification.
@@ -67,7 +82,9 @@ tooltip trace
 | Metadata and document shell | `app/layout.tsx` |
 | Global theme and styling | `app/globals.css`, then relevant UI component |
 | Reusable controls | Specific file in `components/ui/`; `components.json` for generator settings |
-| Authentication | `lib/auth.ts`, `lib/auth-client.ts`, auth API route |
+| Authentication | `AUTH_SETUP.md`, `lib/auth.ts`, `lib/auth-client.ts`, auth API route |
+| Auth screens | `components/auth/auth-form.tsx`, `app/sign-in/`, `app/sign-up/` |
+| Profile persistence | `lib/user-profile.ts`, `db/schema.ts`, `db/migrations/0001_user_profiles.sql` |
 | Database tables or queries | `db/schema.ts`, `db/index.ts`, `drizzle.config.ts` |
 | Code rendering | `lib/highlighter.tsx`, `hooks/use-highlighted-code.ts`, `components/ui/code-block.tsx` |
 | Dependencies or commands | `package.json`; inspect lockfile only for dependency-specific work |
@@ -79,15 +96,18 @@ tooltip trace
 - `npm run lint`: currently invokes `next lint`; compatibility with the installed Next.js version has not been verified. No standalone ESLint configuration is currently indexed.
 - `npx tsc --noEmit`: TypeScript check using the installed compiler.
 - `npm run db:generate`: generate migrations; `npm run db:push`: apply schema directly; `npm run db:studio`: database browser. Run database operations only when needed for the authorized task.
-- No test script or test suite is currently present in the maintained source index. No application checks were run for this documentation setup.
+- `npm run db:migrate:profiles`: create the app profile table; applied to the initial Cloudhike database.
+- `npm run test:auth`: live integration test against localhost and Cloudhike; creates/deletes a temporary account/profile, checks auth, database persistence and provider start redirects. Requires a running app and configured credentials. Does not complete provider consent.
 
 ## Current implementation notes
 
-- Home currently renders an empty div but retains a large unused inline styles object and imports. Read the relevant section instead of loading the entire file for orientation.
-- Root metadata still describes a Next.js boilerplate; no dashboard features are established by the current home route.
-- Better Auth enables email/password but has no database adapter configured. The Drizzle users/posts schema is separate from auth configuration.
-- Configuration references `DATABASE_URL` and `NEXT_PUBLIC_APP_URL`; auth client defaults to `http://localhost:3000`. Check the relevant configuration when working on setup.
-- There are no additional feature routes in the current index beyond home and the auth API.
+- Cloudhike project: `ac7d9081-7cc1-47d6-8163-d6a25bc63e18`, slug `ai-agent-dashboard-xhdkrc`. Postgres and Auth are provisioned. Configuration lives in ignored `.env.local`; `.env.example` contains names only.
+- Cloudhike owns passwords, provider accounts and sessions in managed auth storage. Verified user information is upserted into project Postgres `public.user_profiles` by stable auth ID before setting a cookie/redirecting. Scaffold users/posts remain separate.
+- `lib/auth.ts` validates sessions with Cloudhike; dashboard access never relies on cookie presence alone. Session cookies are HTTP-only, SameSite=Lax, and Secure in production. API mutations require same-origin requests.
+- Social sign-in starts through the app API; Cloudhike returns a fragment token plus app nonce to `/auth/callback`. The callback clears the URL, then exchanges the verified token for an HTTP-only cookie. Provider enablement and allowed return sites are configured in Cloudhike's dashboard.
+- Social OAuth starts currently fail Cloudhike’s localhost return-site allowlist check (HTTP 400). Email auth, database persistence and callback exchange passed live tests; TypeScript and webpack production build passed. See `AUTH_SETUP.md` for the remaining setup and verification limits.
+- `DATABASE_URL` is required for app profiles. Drizzle scripts load `.env.local` and prefer `DIRECT_URL` for migrations. The hot-reload-safe database pool has at most five connections.
+- Installed Next.js updates JSX/dev types in `tsconfig.json` and appends its framework guidance to `AGENTS.md` during development. Better Auth remains installed from the scaffold but is no longer used by application auth.
 
 ## Maintenance
 

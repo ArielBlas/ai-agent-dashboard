@@ -1,3 +1,4 @@
+import { saveUserProfile } from "@/lib/user-profile";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
     if (action === "callback") {
       const expected = jar.get(OAUTH_COOKIE)?.value;
       const state = body.state;
-      if (!expected || typeof state !== "string" || state.length !== expected.length || !timingSafeEqual(Buffer.from(state), Buffer.from(expected))) {
+      if (!expected || typeof state !== "string" || Buffer.byteLength(state) !== Buffer.byteLength(expected) || !timingSafeEqual(Buffer.from(state), Buffer.from(expected))) {
         return json({ message: "Sign-in expired. Please start again." }, 403);
       }
       jar.delete(OAUTH_COOKIE);
@@ -61,6 +62,8 @@ export async function POST(request: NextRequest) {
     }
     const session = await sessionForToken(token);
     if (!session) return json({ message: "Your session could not be verified. Please sign in again." }, 401);
+    // Save only the identity returned by Cloudhike, never client-supplied profile data.
+    await saveUserProfile(session.user);
     const response = json({ user: session.user, redirectTo: "/dashboard" });
     const expires = new Date(session.session.expiresAt);
     response.cookies.set(SESSION_COOKIE, token, { ...cookieOptions, ...(Number.isNaN(expires.getTime()) ? {} : { expires }) });
