@@ -1,6 +1,6 @@
 # Project map
 
-Last verified: 2026-12-03. Read this index first; open only the source needed for the current task.
+Last verified: 2026-12-04. Read this index first; open only the source needed for the current task.
 
 ## Overview
 
@@ -24,6 +24,8 @@ Last verified: 2026-12-03. Read this index first; open only the source needed fo
 │   ├── layout.tsx                  Root HTML/body, metadata, global CSS import
 │   ├── globals.css                 Tailwind imports, theme tokens, global styles
 │   └── api/auth/[...better-auth]/route.ts  Cloudhike proxy: email, OAuth, callback, logout
+├── components/brand.tsx           Shared agentspace wordmark and icon
+├── components/workspace-visual.tsx Decorative auth workspace concept illustration
 ├── components/auth/
 │   ├── auth-form.tsx               Shared responsive sign-in/sign-up form
 │   └── sign-out-button.tsx         Revoke session and return to sign-in
@@ -107,6 +109,7 @@ tooltip trace
 - Social sign-in starts through the app API; Cloudhike returns a fragment token plus app nonce to `/auth/callback`. The callback clears the URL, then exchanges the verified token for an HTTP-only cookie. Provider enablement and allowed return sites are configured in Cloudhike's dashboard.
 - Social OAuth starts currently fail Cloudhike’s localhost return-site allowlist check (HTTP 400). Email auth, database persistence and callback exchange passed live tests; TypeScript and webpack production build passed. See `AUTH_SETUP.md` for the remaining setup and verification limits.
 - `DATABASE_URL` is required for app profiles. Drizzle scripts load `.env.local` and prefer `DIRECT_URL` for migrations. The hot-reload-safe database pool has at most five connections.
+- Interface: self-hosted Manrope Variable (`@fontsource-variable/manrope` in root layout), cobalt blue accents, light canvas, responsive auth split layout and dashboard sidebar. Shared styles/tokens live in `app/globals.css`; auth includes an accessible password visibility toggle.
 - Installed Next.js updates JSX/dev types in `tsconfig.json` and appends its framework guidance to `AGENTS.md` during development. Better Auth remains installed from the scaffold but is no longer used by application auth.
 
 ## Maintenance
