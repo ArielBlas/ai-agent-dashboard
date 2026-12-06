@@ -5,11 +5,11 @@ Cloudhike project: [ai-agent-dashboard](https://cloudhike.dev/dashboard/projects
 ## Local development
 
 1. Store Cloudhike's `DATABASE_URL`, `AUTH_URL`, `AUTH_PUBLISHABLE_KEY`, and `AUTH_SECRET_KEY` in the ignored `.env.local`. The local credentials were provisioned during initial setup. Use `.env.example` for variable names only.
-2. Run `npm run db:migrate:profiles` to create the application profile table. This migration was applied to the initial Cloudhike database. It is safe to repeat and does not change the scaffold's users/posts tables.
+2. Run `npm run db:migrate:dashboards` to create the profile and dashboard tables. These migrations were applied to the initial Cloudhike database. They are safe to repeat and do not change the scaffold's users/posts tables.
 3. In Cloudhike Auth → Providers/Sign-in settings, enable Google and GitHub with Shared credentials (or your own OAuth credentials), and save `http://localhost:3000` as an allowed return site.
 4. Run `npm run dev` and open `http://localhost:3000/sign-up` or `/sign-in`.
 
-After signing up or signing in, users go to `/dashboard`. Signed-out visitors to `/dashboard` go to `/sign-in`; signed-in visitors to the auth pages go to `/dashboard`.
+After any successful email or social authentication, users without a dashboard go to `/create-dashboard`; users with a saved dashboard go to `/dashboard`. These guards also apply to `/` and the auth pages. Signed-out visitors go to `/sign-in`. The setup page redirects existing dashboard owners to `/dashboard`.
 
 ## Identity and database storage
 
@@ -40,3 +40,21 @@ API reference: [Cloudhike Auth docs](https://cloudhike.dev/docs/auth).
 ## Initial verification (2026-12-03)
 
 TypeScript and `npm run build -- --webpack` passed. The default Turbopack build hit an execution-environment port restriction. Live tests passed email signup, database profile persistence, login, logout, protected routes, CSRF rejection, and nonce-checked callback exchange; temporary test users were removed. Google/GitHub OAuth starts remain blocked by Cloudhike returning HTTP 400, “This site is not allowed to sign users in,” for localhost, despite the reported provider settings update. Check the saved allowed return sites in this exact project's Auth settings before considering social login verified. Browser layout QA and real provider consent have not been performed.
+
+## Dashboard setup
+
+`/create-dashboard` has two steps: name/icon/color, then a template (Blank by default, Creator, Daily, Business, Developer, or Student). Step 2 previews are decorative placeholders. Create calls the same-origin `POST /api/dashboards`, which validates the live auth session and supported choices and persists the record in `public.dashboards`. The owner comes from the verified session. A unique owner constraint prevents retries or concurrent requests from creating duplicates; existing dashboards are returned without overwriting their settings. The dashboard page reads its name, icon, color, and selected template from that user's database record. One initial dashboard per account is supported.
+
+Run `npm run test:dashboards` with the app running for database-backed integration checks. The test creates and removes its own temporary accounts, profiles, and dashboards. It checks onboarding/returning-user guards, input validation, ownership, concurrent retries, defaults, selected template persistence, and email/social-callback redirect targets.
+
+When Cloudhike requires email verification, do not disable it for testing. A loopback auth fixture can exercise the application against the real database without creating Cloudhike users. In separate terminals:
+
+```sh
+node scripts/auth-test-server.mjs
+AUTH_URL=http://127.0.0.1:4100/auth AUTH_PUBLISHABLE_KEY=dashboard-test-key AUTH_SECRET_KEY=dashboard-test-secret npm run dev
+AUTH_URL=http://127.0.0.1:4100/auth AUTH_SECRET_KEY=dashboard-test-secret npm run test:dashboards
+```
+
+Stop any existing dev instance before starting the fixture-backed one; stop both fixture processes after testing. These non-secret test values are process-local overrides; never save them to deployment configuration. The fixture is loopback-only and accepts only disposable test-account names. Fixture-backed tests verify application session handling and real Postgres persistence, not Cloudhike's email delivery or provider consent.
+
+Dashboard verification (2026-12-05): TypeScript and webpack production build passed. `test:dashboards` passed against real Cloudhike Postgres using the loopback auth fixture: fresh/returning email and callback routing, name/icon/color/template persistence, Blank default, validation/CSRF checks, owner isolation, concurrent submission handling, non-overwriting retries, and owner-specific dashboard rendering. Temporary fixture users, profiles, and dashboards were removed. Cloudhike-required email verification was preserved; real provider consent and interactive browser layout testing were not performed.

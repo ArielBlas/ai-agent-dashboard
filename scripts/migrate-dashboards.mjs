@@ -1,0 +1,16 @@
+import { createRequire } from "node:module";
+import { readFile } from "node:fs/promises";
+const require = createRequire(import.meta.url);
+require("@next/env").loadEnvConfig(process.cwd());
+const postgres = require("postgres");
+const url = process.env.DIRECT_URL || process.env.DATABASE_URL;
+if (!url) throw new Error("Set DATABASE_URL in .env.local before running migrations.");
+const sql = postgres(url, { max: 1, prepare: false, connect_timeout: 10 });
+try {
+  // A fresh database needs the referenced profile table first.
+  for (const file of ["0001_user_profiles.sql", "0002_dashboards.sql"]) {
+    const migration = await readFile(new URL(`../db/migrations/${file}`, import.meta.url), "utf8");
+    await sql.begin(tx => tx.unsafe(migration));
+  }
+  console.log("Dashboard migration applied.");
+} finally { await sql.end(); }

@@ -20,7 +20,7 @@ export function AuthForm({ mode, initialError }: { mode: "sign-in" | "sign-up"; 
     try {
       const data = await authAction(`${mode}/email`, { name: form.get("name"), email: form.get("email"), password: form.get("password") });
       if (data.verificationRequired) { setNotice(data.message ?? "Check your email to continue."); setPending(false); return; }
-      window.location.assign("/dashboard");
+      window.location.assign(data.redirectTo || "/dashboard");
     } catch (error) { setError(error instanceof Error ? error.message : "Something went wrong."); setPending(false); }
   }
   return <main className="account-shell">

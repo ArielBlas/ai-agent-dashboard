@@ -1,6 +1,6 @@
 # Project map
 
-Last verified: 2026-12-04. Read this index first; open only the source needed for the current task.
+Last verified: 2026-12-05. Read this index first; open only the source needed for the current task.
 
 ## Overview
 
@@ -18,14 +18,19 @@ Last verified: 2026-12-04. Read this index first; open only the source needed fo
 │   ├── page.tsx                    Redirect to dashboard or sign-in based on session
 │   ├── sign-in/page.tsx            Email/password and Google/GitHub sign-in
 │   ├── sign-up/page.tsx            Email/password and Google/GitHub sign-up
-│   ├── dashboard/page.tsx          Protected workspace with current user and sign-out
+│   ├── dashboard/page.tsx          Protected workspace; reads owner dashboard or redirects to setup
+│   ├── create-dashboard/page.tsx   Guarded two-step first-dashboard setup
 │   ├── auth/callback/page.tsx      Clear OAuth fragment; exchange token for cookie
 │   ├── auth/callback/layout.tsx    No-referrer metadata for callback
 │   ├── layout.tsx                  Root HTML/body, metadata, global CSS import
 │   ├── globals.css                 Tailwind imports, theme tokens, global styles
-│   └── api/auth/[...better-auth]/route.ts  Cloudhike proxy: email, OAuth, callback, logout
+│   ├── api/dashboards/route.ts     Authenticated, validated, retry-safe dashboard creation
+│   └── api/auth/[...better-auth]/route.ts  Cloudhike proxy and dashboard-aware auth redirects
 ├── components/brand.tsx           Shared agentspace wordmark and icon
 ├── components/workspace-visual.tsx Decorative auth workspace concept illustration
+├── components/dashboards/
+│   ├── create-dashboard-form.tsx   Name/icon/color step and template-card step
+│   └── dashboard-icon.tsx          Shared safe icon-name rendering
 ├── components/auth/
 │   ├── auth-form.tsx               Shared responsive sign-in/sign-up form
 │   └── sign-out-button.tsx         Revoke session and return to sign-in
@@ -36,16 +41,22 @@ Last verified: 2026-12-04. Read this index first; open only the source needed fo
 ├── lib/
 │   ├── auth.ts                     Cloudhike server HTTP client, validated sessions, cookie settings
 │   ├── auth-client.ts              Same-origin client auth POST helper
+│   ├── dashboard-options.ts        Shared icon/color/template choices and input validation
+│   ├── dashboards.ts               Owner-scoped lookup and post-auth destination
 │   ├── highlighter.tsx             Shiki language loading and highlighting
 │   ├── user-profile.ts             Upsert verified identity before auth redirect
 │   └── utils.ts                    clsx + tailwind-merge cn helper
 ├── db/
 │   ├── index.ts                    PostgreSQL client, Drizzle instance, schema exports
 │   ├── schema.ts                   users/posts scaffold and user_profiles schema/types
-│   └── migrations/0001_user_profiles.sql  Targeted, repeatable profile table migration
+│   ├── migrations/0001_user_profiles.sql  Targeted, repeatable profile table migration
+│   └── migrations/0002_dashboards.sql     Dashboard table, choices, unique owner and cascade FK
 ├── scripts/
 │   ├── migrate-profiles.mjs        Apply profile migration using direct DB URL if set
-│   └── auth-smoke.mjs              Temporary account integration test and cleanup
+│   ├── auth-smoke.mjs              Temporary account auth integration test and cleanup
+│   ├── migrate-dashboards.mjs      Apply profile + dashboard migrations
+│   ├── dashboard-smoke.mjs         Onboarding, persistence, isolation, retry and redirect checks
+│   └── auth-test-server.mjs        Loopback-only auth fixture for verified-email test environments
 ├── package.json                   Dependencies and npm scripts
 ├── package-lock.json              Generated dependency lock; avoid reading for orientation
 ├── components.json                shadcn base-nova configuration and aliases
@@ -98,7 +109,9 @@ tooltip trace
 - `npm run lint`: currently invokes `next lint`; compatibility with the installed Next.js version has not been verified. No standalone ESLint configuration is currently indexed.
 - `npx tsc --noEmit`: TypeScript check using the installed compiler.
 - `npm run db:generate`: generate migrations; `npm run db:push`: apply schema directly; `npm run db:studio`: database browser. Run database operations only when needed for the authorized task.
-- `npm run db:migrate:profiles`: create the app profile table; applied to the initial Cloudhike database.
+- `npm run db:migrate:profiles`: create the app profile table.
+- `npm run db:migrate:dashboards`: apply profile + dashboard migrations; applied to Cloudhike.
+- `npm run test:dashboards`: database-backed onboarding tests; see `AUTH_SETUP.md` for local auth-fixture overrides when email verification is required. Cleans up its temporary records.
 - `npm run test:auth`: live integration test against localhost and Cloudhike; creates/deletes a temporary account/profile, checks auth, database persistence and provider start redirects. Requires a running app and configured credentials. Does not complete provider consent.
 
 ## Current implementation notes
@@ -109,6 +122,8 @@ tooltip trace
 - Social sign-in starts through the app API; Cloudhike returns a fragment token plus app nonce to `/auth/callback`. The callback clears the URL, then exchanges the verified token for an HTTP-only cookie. Provider enablement and allowed return sites are configured in Cloudhike's dashboard.
 - Social OAuth starts currently fail Cloudhike’s localhost return-site allowlist check (HTTP 400). Email auth, database persistence and callback exchange passed live tests; TypeScript and webpack production build passed. See `AUTH_SETUP.md` for the remaining setup and verification limits.
 - `DATABASE_URL` is required for app profiles. Drizzle scripts load `.env.local` and prefer `DIRECT_URL` for migrations. The hot-reload-safe database pool has at most five connections.
+- Dashboard validation (2026-12-05): TypeScript, webpack build and database-backed integration checks passed using local fixture auth (Cloudhike now requires verified email). Tests cover email/callback redirect targets, owner isolation, duplicate/retry behavior and persistence; test data is cleaned up.
+- First-dashboard onboarding: `/create-dashboard` saves name/icon/color/template to `dashboards` via `POST /api/dashboards`. Blank is default; other templates are placeholders. All login/callback and page guards choose setup or dashboard from an owner-scoped DB lookup. One initial dashboard per owner; concurrent retries return the existing record without updating it.
 - Interface: self-hosted Manrope Variable (`@fontsource-variable/manrope` in root layout), cobalt blue accents, light canvas, responsive auth split layout and dashboard sidebar. Shared styles/tokens live in `app/globals.css`; auth includes an accessible password visibility toggle.
 - Installed Next.js updates JSX/dev types in `tsconfig.json` and appends its framework guidance to `AGENTS.md` during development. Better Auth remains installed from the scaffold but is no longer used by application auth.
 

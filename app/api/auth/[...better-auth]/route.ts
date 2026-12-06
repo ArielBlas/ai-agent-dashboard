@@ -1,3 +1,4 @@
+import { getPostAuthPath } from "@/lib/dashboards";
 import { saveUserProfile } from "@/lib/user-profile";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -64,7 +65,7 @@ export async function POST(request: NextRequest) {
     if (!session) return json({ message: "Your session could not be verified. Please sign in again." }, 401);
     // Save only the identity returned by Cloudhike, never client-supplied profile data.
     await saveUserProfile(session.user);
-    const response = json({ user: session.user, redirectTo: "/dashboard" });
+    const response = json({ user: session.user, redirectTo: await getPostAuthPath(session.user.id) });
     const expires = new Date(session.session.expiresAt);
     response.cookies.set(SESSION_COOKIE, token, { ...cookieOptions, ...(Number.isNaN(expires.getTime()) ? {} : { expires }) });
     return response;

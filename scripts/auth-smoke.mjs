@@ -33,7 +33,7 @@ try {
   assert.ok(cookie);
   assert.match(signup.headers.get("set-cookie"), /httponly/i);
   assert.match(signup.headers.get("set-cookie"), /samesite=lax/i);
-  assert.equal(created.redirectTo, "/dashboard");
+  assert.equal(created.redirectTo, "/create-dashboard");
   const tables = await sql`select table_schema, table_name from information_schema.columns where column_name = 'email' and table_schema not in ('pg_catalog','information_schema')`;
   let found = false;
   for (const table of tables) {
@@ -41,6 +41,11 @@ try {
     if (rows[0].count > 0) { found = true; console.log(`Verified persisted user in ${table.table_schema}.${table.table_name}`); }
   }
   assert.ok(found, "New auth user must be stored in the project database.");
+  assert.equal((await fetch(`${origin}/dashboard`, { headers: { cookie }, redirect: "manual" })).headers.get("location"), "/create-dashboard");
+  const setup = await fetch(`${origin}/create-dashboard`, { headers: { cookie }, redirect: "manual" });
+  assert.equal(setup.status, 200);
+  const createDashboard = await fetch(`${origin}/api/dashboards`, { method: "POST", headers: { origin, "content-type": "application/json", cookie }, body: JSON.stringify({ name: "Auth test dashboard", icon: "layout", color: "#3455e9", template: "blank" }) });
+  assert.equal(createDashboard.status, 201);
   const dashboard = await fetch(`${origin}/dashboard`, { headers: { cookie }, redirect: "manual" });
   assert.equal(dashboard.status, 200);
   assert.match(await dashboard.text(), /Auth smoke test/);
