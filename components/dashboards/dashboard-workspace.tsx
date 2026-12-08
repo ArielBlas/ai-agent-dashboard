@@ -1,0 +1,83 @@
+"use client";
+
+import { useState, type CSSProperties, type FormEvent } from "react";
+import { Bell, Bot, Check, ChevronDown, ChevronsUpDown, CircleHelp, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Settings2, Sparkles, UserRound, X } from "lucide-react";
+import { Brand } from "@/components/brand";
+import { DashboardIcon } from "@/components/dashboards/dashboard-icon";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { authAction } from "@/lib/auth-client";
+import { dashboardColors } from "@/lib/dashboard-options";
+
+export type WorkspaceDashboard = { id: string; name: string; icon: string; color: string; preview?: boolean };
+export type WorkspaceAgent = { id: string; name: string; icon: string; color: string; avatar?: string; preview?: boolean };
+type WorkspaceUser = { name: string; email: string; image?: string | null };
+type Panel = "dashboard" | "bot" | "settings" | "agent" | null;
+
+function UserAvatar({ user }: { user: WorkspaceUser }) {
+  return <Avatar className="dw-user-avatar"><AvatarImage src={user.image || undefined} alt="" referrerPolicy="no-referrer" /><AvatarFallback>{(user.name || user.email).slice(0, 1).toUpperCase()}</AvatarFallback></Avatar>;
+}
+function AgentAvatar({ agent }: { agent: WorkspaceAgent }) {
+  return <Avatar className="dw-agent-avatar" style={{ "--agent-color": agent.color } as CSSProperties}><AvatarImage src={agent.avatar} alt="" /><AvatarFallback><DashboardIcon name={agent.icon} size={18} /></AvatarFallback></Avatar>;
+}
+function WidgetsIllustration() {
+  return <div className="dw-illustration" aria-hidden="true"><div className="dw-illustration-halo" /><div className="dw-widget-card widget-back"><i /><span /><span /></div><div className="dw-widget-card widget-front"><div className="dw-widget-card-top"><span /><i /><i /><i /></div><div className="dw-widget-card-body"><div /><div><span /><span /><span /></div></div></div><div className="dw-widget-tile"><LayoutGrid size={28} strokeWidth={1.5} /></div><span className="dw-illustration-spark"><Sparkles size={17} strokeWidth={1.5} /></span></div>;
+}
+
+export function DashboardWorkspace({ dashboard, user, initialAgents = [] }: { dashboard: WorkspaceDashboard; user: WorkspaceUser; initialAgents?: WorkspaceAgent[] }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [dashboards, setDashboards] = useState([dashboard]);
+  const [selected, setSelected] = useState(dashboard);
+  const [agents, setAgents] = useState(initialAgents);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [activeAgent, setActiveAgent] = useState<WorkspaceAgent | null>(null);
+  const [notice, setNotice] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
+  const isMobile = useIsMobile();
+  const openPanel = (next: Panel) => { setMobileOpen(false); setPanel(next); };
+  async function signOut() {
+    setSigningOut(true);
+    try { await authAction("sign-out"); window.location.replace("/sign-in"); }
+    catch { setNotice("Unable to sign out. Please try again."); setSigningOut(false); }
+  }
+  function sidebar(rail: boolean, mobile = false) {
+    return <aside id={mobile ? "workspace-sidebar-mobile" : "workspace-sidebar"} className={`dw-sidebar${rail ? " dw-sidebar-rail" : ""}`} aria-label="Workspace sidebar">
+      <div className="dw-brand-row"><a href="/dashboard" className="brand-link" aria-label="agentspace home" title={rail ? "agentspace" : undefined}><Brand /></a>{mobile && <button className="dw-icon-button" onClick={() => setMobileOpen(false)} aria-label="Close sidebar"><X size={19} /></button>}</div>
+      <div className="dw-sidebar-top"><DropdownMenu><DropdownMenuTrigger className="dw-dashboard-picker" aria-label={`Select dashboard. Current: ${selected.name}`} title={rail ? selected.name : undefined}><span className="dw-dashboard-icon" style={{ backgroundColor: selected.color }}><DashboardIcon name={selected.icon} size={18} /></span><span className="dw-sidebar-text dw-picker-text"><small>YOUR DASHBOARD</small><strong>{selected.name}</strong></span><ChevronsUpDown size={15} className="dw-sidebar-text dw-picker-chevron" /></DropdownMenuTrigger><DropdownMenuContent className="dw-dropdown dw-dashboard-menu" side={rail ? "right" : "bottom"} sideOffset={8}><DropdownMenuGroup><DropdownMenuLabel className="dw-menu-label">Your dashboards</DropdownMenuLabel>{dashboards.map(item => <DropdownMenuItem key={item.id} className="dw-menu-item" onClick={() => { setSelected(item); setMobileOpen(false); }}><span className="dw-dashboard-icon small" style={{ backgroundColor: item.color }}><DashboardIcon name={item.icon} size={16} /></span><span className="dw-menu-dashboard-name">{item.name}{item.preview && <small>Preview</small>}</span>{selected.id === item.id && <Check size={15} className="dw-menu-check" />}</DropdownMenuItem>)}</DropdownMenuGroup><DropdownMenuSeparator /><DropdownMenuItem className="dw-menu-item dw-menu-create" onClick={() => openPanel("dashboard")}><Plus size={17} /> Create new dashboard</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+      <nav className="dw-primary-nav" aria-label="Workspace"><button className="dw-nav-item dw-nav-active" aria-current="page" aria-label="Dashboard" title={rail ? "Dashboard" : undefined} onClick={() => { setMobileOpen(false); document.getElementById("workspace-canvas")?.focus(); }}><LayoutGrid size={19} /><span className="dw-sidebar-text">Dashboard</span></button><button className="dw-create-agent" aria-label="Create AI Agent Bot" title={rail ? "Create AI Agent Bot" : undefined} onClick={() => openPanel("bot")}><Plus size={19} /><span className="dw-sidebar-text">Create AI Agent Bot</span></button></nav></div>
+      <section className="dw-agents" aria-label="Your AI agents"><div className="dw-agents-heading"><span className="dw-sidebar-text">YOUR AGENTS</span><span className="dw-agents-count dw-sidebar-text">{agents.length}</span><Bot size={18} className="dw-rail-agents-icon" aria-hidden="true" /></div>{agents.length ? <ul className="dw-agent-list">{agents.map(agent => <li key={agent.id}><button className="dw-agent-item" aria-label={`Open ${agent.name}`} title={rail ? agent.name : undefined} onClick={() => { setActiveAgent(agent); openPanel("agent"); }}><AgentAvatar agent={agent} /><span className="dw-sidebar-text dw-agent-name">{agent.name}</span>{agent.preview && <span className="dw-sidebar-text dw-preview-tag">Preview</span>}</button></li>)}</ul> : <div className="dw-agents-empty" title={rail ? "No agents yet. Create your first AI agent bot." : undefined}><span className="dw-agents-empty-icon"><Bot size={23} strokeWidth={1.5} /></span><div className="dw-sidebar-text"><h2>No agents yet</h2><p>A little help for your next big idea. Your agents will live here.</p><button onClick={() => openPanel("bot")}>Create your first agent</button></div><span className="sr-only">No AI agents created yet.</span></div>}</section>
+      <div className="dw-sidebar-bottom"><button className="dw-nav-item" aria-label="Settings" title={rail ? "Settings" : undefined} onClick={() => openPanel("settings")}><Settings2 size={19} /><span className="dw-sidebar-text">Settings</span></button><button className="dw-sidebar-account" aria-label={`Account settings for ${user.name || user.email}`} title={rail ? user.name || user.email : undefined} onClick={() => openPanel("settings")}><UserAvatar user={user} /><span className="dw-sidebar-text dw-account-text"><strong>{user.name || "Your account"}</strong><small>Personal account</small></span><ChevronDown size={15} className="dw-sidebar-text" /></button></div>
+    </aside>;
+  }
+  return <div className={`dw-shell${collapsed ? " dw-collapsed" : ""}`}>
+    <a className="skip-link" href="#workspace-canvas">Skip to dashboard</a>
+    {sidebar(collapsed || isMobile)}
+    <div className="dw-main"><header className="dw-header"><div className="dw-header-left"><button className="dw-icon-button dw-sidebar-toggle" aria-label={isMobile ? "Expand sidebar" : collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={isMobile ? mobileOpen : !collapsed} aria-controls={isMobile ? "workspace-sidebar-mobile" : "workspace-sidebar"} title={isMobile || collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => isMobile ? setMobileOpen(true) : setCollapsed(!collapsed)}>{collapsed || isMobile ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button><span className="dw-header-divider" /><div className="dw-header-title"><span>Dashboard</span><span className="dw-header-dashboard">{selected.name}</span></div>{selected.preview && <span className="dw-header-preview">Preview</span>}</div>
+      <div className="dw-header-right"><Popover><PopoverTrigger className="dw-icon-button" aria-label="Notifications" title="Notifications"><Bell size={20} strokeWidth={1.7} /></PopoverTrigger><PopoverContent align="end" sideOffset={13} className="dw-notifications"><PopoverTitle>Notifications</PopoverTitle><div className="dw-notification-empty"><span><Bell size={22} strokeWidth={1.5} /></span><strong>All caught up.</strong><PopoverDescription>No notifications to show right now.</PopoverDescription></div></PopoverContent></Popover><span className="dw-header-divider" /><DropdownMenu><DropdownMenuTrigger className="dw-avatar-button" aria-label="Open account menu" title="Your account"><UserAvatar user={user} /></DropdownMenuTrigger><DropdownMenuContent className="dw-dropdown dw-account-menu" align="end" sideOffset={12}><DropdownMenuGroup><DropdownMenuLabel className="dw-menu-account"><strong>{user.name || "Your account"}</strong><span>{user.email}</span></DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem className="dw-menu-item" onClick={() => openPanel("settings")}><UserRound size={17} /> Your account</DropdownMenuItem><DropdownMenuItem className="dw-menu-item" onClick={() => openPanel("settings")}><Settings2 size={17} /> Settings</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem className="dw-menu-item" disabled={signingOut} onClick={signOut}><LogOut size={17} /> {signingOut ? "Signing out…" : "Sign out"}</DropdownMenuItem></DropdownMenuGroup></DropdownMenuContent></DropdownMenu></div>
+    </header>
+    <main className="dw-content" id="workspace-canvas" tabIndex={-1} aria-label={`${selected.name} dashboard`}><section className="dw-empty-canvas"><div className="dw-widgets-empty"><WidgetsIllustration /><span className="dw-empty-eyebrow">A LITTLE ROOM FOR POSSIBILITY</span><h1>No widgets added yet.</h1><p>Your dashboard is a fresh canvas.<br />Bring your ideas together, one widget at a time.</p></div></section></main></div>
+    <Dialog open={mobileOpen && isMobile} onOpenChange={setMobileOpen}><DialogContent className="dw-mobile-drawer" showCloseButton={false}><DialogTitle className="sr-only">Workspace navigation</DialogTitle><DialogDescription className="sr-only">Choose a dashboard, browse agents, or open settings.</DialogDescription>{sidebar(false, true)}</DialogContent></Dialog>
+    <Dialog open={panel !== null} onOpenChange={open => { if (!open) setPanel(null); }}><DialogContent className="dw-dialog">
+      {(panel === "dashboard" || panel === "bot") && <PreviewCreate key={panel} kind={panel} onCreate={(item) => { if (panel === "dashboard") { setDashboards(previous => [...previous, item]); setSelected(item); } else setAgents(previous => [...previous, item]); setPanel(null); setNotice(`${panel === "dashboard" ? "Dashboard" : "Agent"} preview added. It will be cleared when you refresh.`); }} />}
+      {panel === "settings" && <><span className="dw-dialog-symbol"><Settings2 size={23} /></span><DialogTitle>Workspace settings</DialogTitle><DialogDescription>A little overview of your personal space.</DialogDescription><div className="dw-settings-person"><UserAvatar user={user} /><div><strong>{user.name || "Your account"}</strong><span>{user.email}</span></div></div><dl className="dw-settings-details"><div><dt>Selected dashboard</dt><dd>{selected.name}</dd></div><div><dt>Appearance</dt><dd>Light · Blue</dd></div></dl><p className="dw-dialog-note"><CircleHelp size={16} /> More workspace preferences are coming soon.</p><button className="dw-dialog-secondary" disabled={signingOut} onClick={signOut}><LogOut size={16} /> {signingOut ? "Signing out…" : "Sign out"}</button></>}
+      {panel === "agent" && activeAgent && <><span className="dw-dialog-symbol"><AgentAvatar agent={activeAgent} /></span><DialogTitle>{activeAgent.name}</DialogTitle><DialogDescription>Your agent’s space is taking shape.</DialogDescription><p className="dw-dialog-note">This is a UI preview. Agent configuration and conversations will be available in a future update.</p><button className="dw-dialog-secondary" onClick={() => setPanel(null)}>Back to dashboard</button></>}
+    </DialogContent></Dialog>
+    {notice && <div className="dw-toast" role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss message"><X size={16} /></button></div>}
+  </div>;
+}
+
+function PreviewCreate({ kind, onCreate }: { kind: "dashboard" | "bot"; onCreate: (item: WorkspaceDashboard & WorkspaceAgent) => void }) {
+  const [name, setName] = useState("");
+  const [color, setColor] = useState<string>(dashboardColors[0].value);
+  const isBot = kind === "bot";
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    onCreate({ id: `preview-${crypto.randomUUID()}`, name: name.trim(), color, icon: isBot ? "sparkles" : "layout", preview: true });
+  }
+  return <><span className="dw-dialog-symbol">{isBot ? <Bot size={24} /> : <LayoutGrid size={24} />}</span><DialogTitle>{isBot ? "Create AI Agent Bot" : "Create new dashboard"}</DialogTitle><DialogDescription>{isBot ? "Give your next teammate a little personality." : "Make a little room for your next idea."}</DialogDescription><form className="dw-preview-form" onSubmit={submit}><label htmlFor="workspace-preview-name">{isBot ? "Agent name" : "Dashboard name"}</label><input id="workspace-preview-name" value={name} onChange={event => setName(event.target.value)} placeholder={isBot ? "e.g. Creative assistant" : "e.g. My creative space"} required maxLength={60} autoComplete="off" /><fieldset><legend>{isBot ? "Avatar color" : "Dashboard color"}</legend><div className="dw-preview-colors">{dashboardColors.slice(0, 6).map(option => <label key={option.value} style={{ "--swatch": option.value } as CSSProperties}><input type="radio" name="preview-color" checked={color === option.value} onChange={() => setColor(option.value)} aria-label={option.name} /><span>{color === option.value && <Check size={15} />}</span></label>)}</div></fieldset><p className="dw-dialog-note">UI preview only. {isBot ? "Agents" : "Additional dashboards"} added here stay in this session and aren’t saved.</p><button className="account-button primary" type="submit">{isBot ? "Add agent preview" : "Add dashboard preview"}</button></form></>;
+}

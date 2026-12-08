@@ -1,6 +1,6 @@
 # Project map
 
-Last verified: 2026-12-05. Read this index first; open only the source needed for the current task.
+Last verified: 2026-12-07. Read this index first; open only the source needed for the current task.
 
 ## Overview
 
@@ -18,7 +18,7 @@ Last verified: 2026-12-05. Read this index first; open only the source needed fo
 │   ├── page.tsx                    Redirect to dashboard or sign-in based on session
 │   ├── sign-in/page.tsx            Email/password and Google/GitHub sign-in
 │   ├── sign-up/page.tsx            Email/password and Google/GitHub sign-up
-│   ├── dashboard/page.tsx          Protected workspace; reads owner dashboard or redirects to setup
+│   ├── dashboard/page.tsx          Auth/owner guard; passes minimal user/dashboard props to client shell
 │   ├── create-dashboard/page.tsx   Guarded two-step first-dashboard setup
 │   ├── auth/callback/page.tsx      Clear OAuth fragment; exchange token for cookie
 │   ├── auth/callback/layout.tsx    No-referrer metadata for callback
@@ -30,7 +30,8 @@ Last verified: 2026-12-05. Read this index first; open only the source needed fo
 ├── components/workspace-visual.tsx Decorative auth workspace concept illustration
 ├── components/dashboards/
 │   ├── create-dashboard-form.tsx   Name/icon/color step and template-card step
-│   └── dashboard-icon.tsx          Shared safe icon-name rendering
+│   ├── dashboard-icon.tsx          Shared safe icon-name rendering
+│   └── dashboard-workspace.tsx     Collapsible sidebar, picker, agents, account/notification UI, empty canvas
 ├── components/auth/
 │   ├── auth-form.tsx               Shared responsive sign-in/sign-up form
 │   └── sign-out-button.tsx         Revoke session and return to sign-in
@@ -124,6 +125,8 @@ tooltip trace
 - `DATABASE_URL` is required for app profiles. Drizzle scripts load `.env.local` and prefer `DIRECT_URL` for migrations. The hot-reload-safe database pool has at most five connections.
 - Dashboard validation (2026-12-05): TypeScript, webpack build and database-backed integration checks passed using local fixture auth (Cloudhike now requires verified email). Tests cover email/callback redirect targets, owner isolation, duplicate/retry behavior and persistence; test data is cleaned up.
 - First-dashboard onboarding: `/create-dashboard` saves name/icon/color/template to `dashboards` via `POST /api/dashboards`. Blank is default; other templates are placeholders. All login/callback and page guards choose setup or dashboard from an owner-scoped DB lookup. One initial dashboard per owner; concurrent retries return the existing record without updating it.
+- Dashboard shell verification (2026-12-07): TypeScript, webpack build and fixture-auth integration checks passed, including authenticated empty-canvas and sidebar-control rendering. Browser access was unavailable, so visual and click-through QA remain unverified.
+- Dashboard shell is UI-only: saved dashboard initializes a client picker; added dashboard/agent previews exist only in component state and reset on refresh. Agent list accepts `initialAgents` (currently empty; no agent backend yet). Sidebar collapses to an icon/avatar rail; mobile expands in a focus-managed drawer. Settings/account and notifications use existing Base UI primitives. Main content is the widgets empty state.
 - Interface: self-hosted Manrope Variable (`@fontsource-variable/manrope` in root layout), cobalt blue accents, light canvas, responsive auth split layout and dashboard sidebar. Shared styles/tokens live in `app/globals.css`; auth includes an accessible password visibility toggle.
 - Installed Next.js updates JSX/dev types in `tsconfig.json` and appends its framework guidance to `AGENTS.md` during development. Better Auth remains installed from the scaffold but is no longer used by application auth.
 

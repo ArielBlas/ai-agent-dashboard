@@ -73,6 +73,10 @@ try {
   const html = await dashboardA.text();
   assert.match(html, /My test dashboard/);
   assert.match(html, /#7c3aed/);
+  assert.match(html, /No widgets added yet/);
+  assert.match(html, /Create AI Agent Bot/);
+  assert.match(html, /Collapse sidebar/);
+  assert.match(html, /Notifications/);
   assert.equal((await page("/create-dashboard", a.cookie)).headers.get("location"), "/dashboard");
   assert.equal((await page("/", a.cookie)).headers.get("location"), "/dashboard");
   const second = await post("/api/dashboards", { name: "Developer corner", icon: "code", color: "#0e7490", template: "developer" }, b.cookie);
