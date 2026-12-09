@@ -13,7 +13,9 @@
     "db:migrate:profiles": "node scripts/migrate-profiles.mjs",
     "test:auth": "node scripts/auth-smoke.mjs",
     "db:migrate:dashboards": "node scripts/migrate-dashboards.mjs",
-    "test:dashboards": "node scripts/dashboard-smoke.mjs"
+    "test:dashboards": "node scripts/dashboard-smoke.mjs",
+    "db:migrate:agents": "node scripts/migrate-agents.mjs",
+    "test:agents": "node scripts/agent-smoke.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

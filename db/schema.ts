@@ -5,6 +5,7 @@ import {
   timestamp,
   boolean,
   uuid,
+  unique,
 } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -54,3 +55,18 @@ export const dashboards = pgTable("dashboards", {
     .defaultNow(),
 });
 export type Dashboard = typeof dashboards.$inferSelect;
+
+export const aiAgents = pgTable("ai_agents", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ownerId: text("owner_id").notNull().references(() => userProfiles.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  avatar: text("avatar").notNull(),
+  color: text("color").notNull(),
+  provider: text("provider").notNull(),
+  connectionType: text("connection_type").notNull(),
+  instructions: text("instructions").notNull().default(""),
+  requestId: uuid("request_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [unique("ai_agents_owner_request_unique").on(table.ownerId, table.requestId)]);
+export type AIAgent = typeof aiAgents.$inferSelect;
