@@ -1,0 +1,94 @@
+// Integration checks against fixture auth and real Postgres. Removes only its own test records.
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+require("@next/env").loadEnvConfig(process.cwd());
+const postgres = require("postgres");
+const sql = postgres(process.env.DATABASE_URL, { max: 1, prepare: false, connect_timeout: 10 });
+const origin = process.env.AUTH_TEST_ORIGIN || "http://localhost:3000";
+const accounts = [];
+async function request(path, { cookie, body, method = body === undefined ? "GET" : "POST", requestOrigin = origin } = {}) {
+  return fetch(`${origin}${path}`, { method, headers: { "content-type": "application/json", origin: requestOrigin, ...(cookie ? { cookie } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
+}
+async function account(label) {
+  const entry = { email: `dashboard-smoke-agent-${randomBytes(8).toString("hex")}@example.com`, password: randomBytes(24).toString("base64url") };
+  accounts.push(entry);
+  const response = await request("/api/auth/sign-up/email", { body: { name: label, ...entry } });
+  const data = await response.json();
+  assert.equal(response.status, 200, data.message);
+  entry.id = data.user?.id;
+  entry.cookie = response.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(entry.id && entry.cookie, "Use the documented local auth fixture when email verification is required.");
+  return entry;
+}
+async function dashboard(entry) {
+  const response = await request("/api/dashboards", { cookie: entry.cookie, body: { name: "Agent test workspace", icon: "layout", color: "#3455e9", template: "blank" } });
+  assert.equal(response.status, 201);
+}
+try {
+  const valid = { name: "Luna test agent", avatar: "mochi", color: "#7c3aed", provider: "claude", instructions: "Be concise.\nAsk before making assumptions.", requestId: randomUUID() };
+  assert.equal((await request("/api/agents")).status, 401);
+  assert.equal((await request("/api/agents", { body: valid })).status, 401);
+  const a = await account("Agent smoke A");
+  const b = await account("Agent smoke B");
+  assert.equal((await request("/api/agents", { cookie: a.cookie, body: valid })).status, 409);
+  await dashboard(a); await dashboard(b);
+  assert.equal((await request("/api/agents", { cookie: a.cookie, body: valid, requestOrigin: "https://other.example" })).status, 403);
+  for (const invalid of [{ name: " " }, { name: "x".repeat(61) }, { avatar: "unknown" }, { color: "red" }, { provider: "unknown" }, { instructions: "x".repeat(4001) }, { instructions: 123 }, { requestId: "bad" }]) {
+    assert.equal((await request("/api/agents", { cookie: a.cookie, body: { ...valid, ...invalid } })).status, 400);
+  }
+  assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 0);
+  const concurrent = await Promise.all([request("/api/agents", { cookie: a.cookie, body: { ...valid, ownerId: b.id } }), request("/api/agents", { cookie: a.cookie, body: valid })]);
+  assert.deepEqual(concurrent.map(response => response.status).sort(), [200, 201]);
+  const results = await Promise.all(concurrent.map(response => response.json()));
+  assert.equal(results[0].agent.id, results[1].agent.id);
+  assert.equal(results[0].agent.connectionType, "subscription");
+  assert.equal(results[0].agent.instructions, valid.instructions);
+  assert.ok(!("ownerId" in results[0].agent));
+  const [saved] = await sql`select * from ai_agents where owner_id = ${a.id}`;
+  assert.equal(saved.name, valid.name); assert.equal(saved.avatar, valid.avatar); assert.equal(saved.color, valid.color); assert.equal(saved.provider, valid.provider); assert.equal(saved.instructions, valid.instructions);
+  assert.equal(saved.owner_id, a.id);
+  assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 1);
+  // The same request key belongs to each owner independently.
+  const other = await request("/api/agents", { cookie: b.cookie, body: { ...valid, name: "Other account agent", provider: "platform-openai", avatar: "orbit", instructions: "", connectionType: "subscription" } });
+  assert.equal(other.status, 201);
+  const otherAgent = (await other.json()).agent;
+  assert.equal(otherAgent.connectionType, "platform");
+  assert.notEqual(otherAgent.id, saved.id);
+  for (const provider of ["platform-openai", "codex", "chatgpt", "cursor", "kimi"]) {
+    const response = await request("/api/agents", { cookie: a.cookie, body: { ...valid, name: `Preference ${provider}`, provider, requestId: randomUUID(), instructions: undefined } });
+    assert.equal(response.status, 201);
+    const { agent } = await response.json();
+    assert.equal(agent.provider, provider);
+    assert.equal(agent.connectionType, provider === "platform-openai" ? "platform" : "subscription");
+    assert.equal(agent.instructions, "");
+  }
+  const listA = await request("/api/agents", { cookie: a.cookie });
+  assert.match(listA.headers.get("cache-control"), /no-store/);
+  const agentsA = (await listA.json()).agents;
+  assert.equal(agentsA.length, 6); assert.ok(agentsA.some(agent => agent.id === saved.id)); assert.ok(!agentsA.some(agent => agent.id === otherAgent.id));
+  assert.equal((await (await request("/api/agents", { cookie: b.cookie })).json()).agents.length, 1);
+  const pageA = await request("/dashboard", { cookie: a.cookie });
+  assert.equal(pageA.status, 200);
+  const htmlA = await pageA.text();
+  assert.match(htmlA, /Luna test agent/); assert.match(htmlA, /agent-character-mochi/); assert.match(htmlA, /No widgets added yet/); assert.doesNotMatch(htmlA, /Other account agent/);
+  const htmlB = await (await request("/dashboard", { cookie: b.cookie })).text();
+  assert.match(htmlB, /Other account agent/); assert.doesNotMatch(htmlB, /Luna test agent/);
+  console.log("PASS: validation, CSRF/auth guards, dashboard requirement, all provider preferences, avatar/color/instructions persistence, owner isolation, idempotent concurrent creation and sidebar persistence on reload.");
+} finally {
+  try {
+    for (const entry of accounts) {
+      if (!entry.id) {
+        const response = await fetch(`${process.env.AUTH_URL}/admin/users?search=${encodeURIComponent(entry.email)}`, { headers: { "x-api-key": process.env.AUTH_SECRET_KEY } });
+        if (response.ok) entry.id = (await response.json()).users?.find(user => user.email === entry.email)?.id;
+      }
+      if (!entry.id) continue;
+      const response = await fetch(`${process.env.AUTH_URL}/admin/users/${encodeURIComponent(entry.id)}`, { method: "DELETE", headers: { "x-api-key": process.env.AUTH_SECRET_KEY } });
+      assert.ok(response.ok, "Temporary account cleanup failed.");
+      await sql`delete from user_profiles where id = ${entry.id}`;
+      assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${entry.id}`)[0].n, 0);
+    }
+    console.log("Temporary accounts, dashboards, profiles and agents removed.");
+  } finally { await sql.end(); }
+}

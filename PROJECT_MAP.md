@@ -1,6 +1,6 @@
 # Project map
 
-Last verified: 2026-12-07. Read this index first; open only the source needed for the current task.
+Last verified: 2026-12-09. Read this index first; open only the source needed for the current task.
 
 ## Overview
 
@@ -24,10 +24,14 @@ Last verified: 2026-12-07. Read this index first; open only the source needed fo
 │   ├── auth/callback/layout.tsx    No-referrer metadata for callback
 │   ├── layout.tsx                  Root HTML/body, metadata, global CSS import
 │   ├── globals.css                 Tailwind imports, theme tokens, global styles
+│   ├── api/agents/route.ts         Authenticated owner-scoped list/create, validation, retry safety
 │   ├── api/dashboards/route.ts     Authenticated, validated, retry-safe dashboard creation
 │   └── api/auth/[...better-auth]/route.ts  Cloudhike proxy and dashboard-aware auth redirects
 ├── components/brand.tsx           Shared agentspace wordmark and icon
 ├── components/workspace-visual.tsx Decorative auth workspace concept illustration
+├── components/agents/
+│   ├── agent-avatar.tsx            Eight recolorable SVG characters shared by gallery/sidebar
+│   └── create-agent-dialog.tsx     Persisted agent form, live preview, provider preference, save/error states
 ├── components/dashboards/
 │   ├── create-dashboard-form.tsx   Name/icon/color step and template-card step
 │   ├── dashboard-icon.tsx          Shared safe icon-name rendering
@@ -40,6 +44,8 @@ Last verified: 2026-12-07. Read this index first; open only the source needed fo
 │   ├── use-mobile.ts               Responsive viewport hook
 │   └── use-highlighted-code.ts     Client syntax-highlighting hook
 ├── lib/
+│   ├── agent-options.ts            Shared avatar/color/provider choices, validation and DTO types
+│   ├── agents.ts                   Owner-scoped agent loading and safe DTO serialization
 │   ├── auth.ts                     Cloudhike server HTTP client, validated sessions, cookie settings
 │   ├── auth-client.ts              Same-origin client auth POST helper
 │   ├── dashboard-options.ts        Shared icon/color/template choices and input validation
@@ -49,12 +55,15 @@ Last verified: 2026-12-07. Read this index first; open only the source needed fo
 │   └── utils.ts                    clsx + tailwind-merge cn helper
 ├── db/
 │   ├── index.ts                    PostgreSQL client, Drizzle instance, schema exports
-│   ├── schema.ts                   users/posts scaffold and user_profiles schema/types
+│   ├── schema.ts                   Legacy users, profiles, dashboards and ai_agents schema/types
 │   ├── migrations/0001_user_profiles.sql  Targeted, repeatable profile table migration
-│   └── migrations/0002_dashboards.sql     Dashboard table, choices, unique owner and cascade FK
+│   ├── migrations/0002_dashboards.sql     Dashboard table, choices, unique owner and cascade FK
+│   └── migrations/0003_ai_agents.sql      Agents, owner FK, choice constraints and request-key uniqueness
 ├── scripts/
 │   ├── migrate-profiles.mjs        Apply profile migration using direct DB URL if set
 │   ├── auth-smoke.mjs              Temporary account auth integration test and cleanup
+│   ├── migrate-agents.mjs          Apply profile/dashboard/agent migrations
+│   ├── agent-smoke.mjs             Agent API/DB/ownership/retry/sidebar integration checks
 │   ├── migrate-dashboards.mjs      Apply profile + dashboard migrations
 │   ├── dashboard-smoke.mjs         Onboarding, persistence, isolation, retry and redirect checks
 │   └── auth-test-server.mjs        Loopback-only auth fixture for verified-email test environments
@@ -111,7 +120,9 @@ tooltip trace
 - `npx tsc --noEmit`: TypeScript check using the installed compiler.
 - `npm run db:generate`: generate migrations; `npm run db:push`: apply schema directly; `npm run db:studio`: database browser. Run database operations only when needed for the authorized task.
 - `npm run db:migrate:profiles`: create the app profile table.
-- `npm run db:migrate:dashboards`: apply profile + dashboard migrations; applied to Cloudhike.
+- `npm run db:migrate:dashboards`: apply profile + dashboard migrations.
+- `npm run db:migrate:agents`: apply all three migrations; applied to Cloudhike.
+- `npm run test:agents`: DB-backed agent integration checks; supports the same auth-fixture overrides as dashboard tests.
 - `npm run test:dashboards`: database-backed onboarding tests; see `AUTH_SETUP.md` for local auth-fixture overrides when email verification is required. Cleans up its temporary records.
 - `npm run test:auth`: live integration test against localhost and Cloudhike; creates/deletes a temporary account/profile, checks auth, database persistence and provider start redirects. Requires a running app and configured credentials. Does not complete provider consent.
 
@@ -125,8 +136,9 @@ tooltip trace
 - `DATABASE_URL` is required for app profiles. Drizzle scripts load `.env.local` and prefer `DIRECT_URL` for migrations. The hot-reload-safe database pool has at most five connections.
 - Dashboard validation (2026-12-05): TypeScript, webpack build and database-backed integration checks passed using local fixture auth (Cloudhike now requires verified email). Tests cover email/callback redirect targets, owner isolation, duplicate/retry behavior and persistence; test data is cleaned up.
 - First-dashboard onboarding: `/create-dashboard` saves name/icon/color/template to `dashboards` via `POST /api/dashboards`. Blank is default; other templates are placeholders. All login/callback and page guards choose setup or dashboard from an owner-scoped DB lookup. One initial dashboard per owner; concurrent retries return the existing record without updating it.
-- Dashboard shell verification (2026-12-07): TypeScript, webpack build and fixture-auth integration checks passed, including authenticated empty-canvas and sidebar-control rendering. Browser access was unavailable, so visual and click-through QA remain unverified.
-- Dashboard shell is UI-only: saved dashboard initializes a client picker; added dashboard/agent previews exist only in component state and reset on refresh. Agent list accepts `initialAgents` (currently empty; no agent backend yet). Sidebar collapses to an icon/avatar rail; mobile expands in a focus-managed drawer. Settings/account and notifications use existing Base UI primitives. Main content is the widgets empty state.
+- Agent verification (2026-12-09): TypeScript, webpack build and fixture-auth/real-Postgres tests passed for all preferences, saved fields, owner isolation, concurrent retries and sidebar reload. Browser click-through/visual QA remains unverified.
+- Dashboard shell: saved dashboard initializes the picker; additional dashboard previews remain session-only. Agents are persisted per owner in `ai_agents`, loaded on page requests, and appended immediately from the creation API response without refresh. Sidebar collapses to an icon/avatar rail; mobile uses a focus-managed drawer. Main content remains the widgets empty state.
+- Agent creation: name/avatar/color/provider/instructions; eight native SVG avatars recolor live. Provider choices (built-in OpenAI, Claude, Codex, ChatGPT, Cursor, Kimi) are preferences only; connection type is server-derived, and credentials/connections/execution are not implemented. Request UUIDs scoped to owner prevent duplicates on retries. Existing dashboard required before creation.
 - Interface: self-hosted Manrope Variable (`@fontsource-variable/manrope` in root layout), cobalt blue accents, light canvas, responsive auth split layout and dashboard sidebar. Shared styles/tokens live in `app/globals.css`; auth includes an accessible password visibility toggle.
 - Installed Next.js updates JSX/dev types in `tsconfig.json` and appends its framework guidance to `AGENTS.md` during development. Better Auth remains installed from the scaffold but is no longer used by application auth.
 

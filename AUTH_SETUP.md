@@ -58,3 +58,21 @@ AUTH_URL=http://127.0.0.1:4100/auth AUTH_SECRET_KEY=dashboard-test-secret npm ru
 Stop any existing dev instance before starting the fixture-backed one; stop both fixture processes after testing. These non-secret test values are process-local overrides; never save them to deployment configuration. The fixture is loopback-only and accepts only disposable test-account names. Fixture-backed tests verify application session handling and real Postgres persistence, not Cloudhike's email delivery or provider consent.
 
 Dashboard verification (2026-12-05): TypeScript and webpack production build passed. `test:dashboards` passed against real Cloudhike Postgres using the loopback auth fixture: fresh/returning email and callback routing, name/icon/color/template persistence, Blank default, validation/CSRF checks, owner isolation, concurrent submission handling, non-overwriting retries, and owner-specific dashboard rendering. Temporary fixture users, profiles, and dashboards were removed. Cloudhike-required email verification was preserved; real provider consent and interactive browser layout testing were not performed.
+
+## Saved AI agents
+
+Run `npm run db:migrate:agents` on a new deployment to apply the profile, dashboard, and agent migrations. The initial Cloudhike database already has them. Agents are stored in `public.ai_agents`, owned by the authenticated user, and removed automatically if their profile is deleted. `GET /api/agents` lists only the current user's agents. `POST /api/agents` enforces same-origin requests, requires a dashboard, validates all fields, derives the connection type from the selected provider, and prevents duplicate creation using an owner-scoped request UUID.
+
+The Create AI Agent dialog saves name (1–60 characters), SVG avatar key, palette color, provider preference, and optional instructions (up to 4,000 characters). The sidebar appends the saved response immediately and reloads the records on subsequent page visits. Cancelling before submission writes nothing. A failed save keeps the draft and its request UUID for a safe retry. Additional dashboard creation in the picker remains a UI preview.
+
+Built-in OpenAI, Claude, Codex, ChatGPT, Cursor, and Kimi selections are preferences only. Nothing is connected, no subscription credentials are collected, and no model calls are made. Agent details expose the saved settings; actual provider connections and conversations are future work.
+
+With fixture auth and the local app running as documented above, run:
+
+```sh
+AUTH_URL=http://127.0.0.1:4100/auth AUTH_SECRET_KEY=dashboard-test-secret npm run test:agents
+```
+
+The test creates temporary accounts, dashboards and agents, checks auth/validation/CSRF, all provider choices, saved metadata, ownership isolation, duplicate submissions, and sidebar persistence after reload, then cleans up its records.
+
+Agent verification (2026-12-09): TypeScript, production webpack build and `test:agents` passed with fixture authentication and the real project database. Temporary accounts, dashboards, profiles and agents were removed. Tests verified all saved fields/provider preferences, auth/CSRF/validation, owner isolation, duplicate concurrent requests, and persisted sidebar avatars after page reload. Immediate insertion is handled by client state from the successful save response; interactive browser/visual QA was unavailable.

@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     const session = await getSession();
     if (!session) return json({ message: "Please sign in to create an agent." }, 401);
     const input = parseAgentInput(await request.json().catch(() => null));
-    if (!input) return json({ message: "Enter a name (1–60 characters), choose a valid avatar, color and provider, and keep instructions under 4,001 characters." }, 400);
+    if (!input) return json({ message: "Enter a name (1–60 characters), choose a valid avatar, color and provider, and keep instructions at most 4,000 characters." }, 400);
     if (!await getUserDashboard(session.user.id)) return json({ message: "Create your dashboard before adding an agent." }, 409);
     const connectionType = agentProviders.find(provider => provider.id === input.provider)!.connectionType;
     const [created] = await db.insert(aiAgents).values({ ...input, ownerId: session.user.id, connectionType }).onConflictDoNothing({ target: [aiAgents.ownerId, aiAgents.requestId] }).returning();
