@@ -363,11 +363,12 @@ a:focus-visible, button:focus-visible { outline: 3px solid #8097ff; outline-offs
 .dw-agents-empty button { border: 0; background: transparent; font-size: .875rem; color: #4969cc; padding: 0; margin-top: 13px; cursor: pointer; font-weight: 600; }
 .dw-agents-empty button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dw-agent-list { display: grid; gap: 5px; list-style: none; margin: 15px 0 0; padding: 0; }
-.dw-agent-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px; border-radius: 9px; cursor: pointer; }
+.dw-agent-item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px; border-radius: 9px; cursor: pointer; }
+.dw-agent-item .dw-agent-character > .agent-character { width: 44px; height: 44px; }
 .dw-agent-item:hover { background: #f5f8ff; }
 .dw-agent-avatar { width: 32px; height: 32px; }
 .dw-agent-avatar [data-slot="avatar-fallback"] { background: color-mix(in srgb, var(--agent-color, #3455e9) 10%, #fff); color: var(--agent-color, #3455e9); }
-.dw-agent-name { font-size: .875rem; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #53627e; }
+.dw-agent-name { font-size: 1rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #53627e; }
 .dw-preview-tag { margin-left: auto; color: #7183a5; background: #f2f5fc; padding: 2px 4px; border-radius: 4px; font-size: .75rem; }
 .dw-sidebar-bottom { padding-top: 12px; border-top: 1px solid #edf0f6; flex-shrink: 0; }
 .dw-sidebar-account { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-radius: 10px; background: transparent; padding: 12px 9px 0; text-align: left; cursor: pointer; }

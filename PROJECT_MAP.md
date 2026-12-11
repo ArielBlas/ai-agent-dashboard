@@ -1,6 +1,6 @@
 # Project map
 
-Last verified: 2026-12-09. Read this index first; open only the source needed for the current task.
+Last verified: 2026-12-10. Read this index first; open only the source needed for the current task.
 
 ## Overview
 
@@ -139,7 +139,7 @@ tooltip trace
 - Agent verification (2026-12-09): TypeScript, webpack build and fixture-auth/real-Postgres tests passed for all preferences, saved fields, owner isolation, concurrent retries and sidebar reload. Browser click-through/visual QA remains unverified.
 - Dashboard shell: saved dashboard initializes the picker; additional dashboard previews remain session-only. Agents are persisted per owner in `ai_agents`, loaded on page requests, and appended immediately from the creation API response without refresh. Sidebar collapses to an icon/avatar rail; mobile uses a focus-managed drawer. Main content remains the widgets empty state.
 - Agent creation: name/avatar/color/provider/instructions; eight native SVG avatars recolor live. Provider choices (built-in OpenAI, Claude, Codex, ChatGPT, Cursor, Kimi) are preferences only; connection type is server-derived, and credentials/connections/execution are not implemented. Request UUIDs scoped to owner prevent duplicates on retries. Existing dashboard required before creation.
-- Interface: self-hosted Manrope Variable (`@fontsource-variable/manrope` in root layout), cobalt blue accents, light canvas, responsive auth split layout and dashboard sidebar. Shared styles/tokens live in `app/globals.css`; auth includes an accessible password visibility toggle.
+- Interface: self-hosted Manrope Variable (`@fontsource-variable/manrope` in root layout), cobalt blue accents, light canvas, responsive auth split layout and dashboard sidebar. Sidebar agent rows use 44px avatars and 16px semibold names, with ellipsis for long names; collapsed rails retain avatars only. Shared styles/tokens live in `app/globals.css`; auth includes an accessible password visibility toggle.
 - Installed Next.js updates JSX/dev types in `tsconfig.json` and appends its framework guidance to `AGENTS.md` during development. Better Auth remains installed from the scaffold but is no longer used by application auth.
 
 ## Maintenance
