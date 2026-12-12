@@ -1,6 +1,6 @@
 # Project map
 
-Last verified: 2026-12-10. Read this index first; open only the source needed for the current task.
+Last verified: 2026-12-11. Read this index first; open only the source needed for the current task.
 
 ## Overview
 
@@ -18,6 +18,7 @@ Last verified: 2026-12-10. Read this index first; open only the source needed fo
 │   ├── page.tsx                    Redirect to dashboard or sign-in based on session
 │   ├── sign-in/page.tsx            Email/password and Google/GitHub sign-in
 │   ├── sign-up/page.tsx            Email/password and Google/GitHub sign-up
+│   ├── dashboard/agents/[agentId]/page.tsx  Owner-guarded agent chat route; demo URL supported
 │   ├── dashboard/page.tsx          Auth/owner guard; passes minimal user/dashboard props to client shell
 │   ├── create-dashboard/page.tsx   Guarded two-step first-dashboard setup
 │   ├── auth/callback/page.tsx      Clear OAuth fragment; exchange token for cookie
@@ -31,7 +32,8 @@ Last verified: 2026-12-10. Read this index first; open only the source needed fo
 ├── components/workspace-visual.tsx Decorative auth workspace concept illustration
 ├── components/agents/
 │   ├── agent-avatar.tsx            Eight recolorable SVG characters shared by gallery/sidebar
-│   └── create-agent-dialog.tsx     Persisted agent form, live preview, provider preference, save/error states
+│   ├── create-agent-dialog.tsx     Persisted agent form, live preview, provider preference, save/error states
+│   └── agent-chat-workspace.tsx    Local demo chat/composer, configuration, browser preview and run history
 ├── components/dashboards/
 │   ├── create-dashboard-form.tsx   Name/icon/color step and template-card step
 │   ├── dashboard-icon.tsx          Shared safe icon-name rendering
@@ -44,6 +46,7 @@ Last verified: 2026-12-10. Read this index first; open only the source needed fo
 │   ├── use-mobile.ts               Responsive viewport hook
 │   └── use-highlighted-code.ts     Client syntax-highlighting hook
 ├── lib/
+│   ├── agent-chat-demo.ts          Clearly labeled sample agent/messages/instructions/schedule data
 │   ├── agent-options.ts            Shared avatar/color/provider choices, validation and DTO types
 │   ├── agents.ts                   Owner-scoped agent loading and safe DTO serialization
 │   ├── auth.ts                     Cloudhike server HTTP client, validated sessions, cookie settings
@@ -134,10 +137,9 @@ tooltip trace
 - Social sign-in starts through the app API; Cloudhike returns a fragment token plus app nonce to `/auth/callback`. The callback clears the URL, then exchanges the verified token for an HTTP-only cookie. Provider enablement and allowed return sites are configured in Cloudhike's dashboard.
 - Social OAuth starts currently fail Cloudhike’s localhost return-site allowlist check (HTTP 400). Email auth, database persistence and callback exchange passed live tests; TypeScript and webpack production build passed. See `AUTH_SETUP.md` for the remaining setup and verification limits.
 - `DATABASE_URL` is required for app profiles. Drizzle scripts load `.env.local` and prefer `DIRECT_URL` for migrations. The hot-reload-safe database pool has at most five connections.
-- Dashboard validation (2026-12-05): TypeScript, webpack build and database-backed integration checks passed using local fixture auth (Cloudhike now requires verified email). Tests cover email/callback redirect targets, owner isolation, duplicate/retry behavior and persistence; test data is cleaned up.
 - First-dashboard onboarding: `/create-dashboard` saves name/icon/color/template to `dashboards` via `POST /api/dashboards`. Blank is default; other templates are placeholders. All login/callback and page guards choose setup or dashboard from an owner-scoped DB lookup. One initial dashboard per owner; concurrent retries return the existing record without updating it.
-- Agent verification (2026-12-09): TypeScript, webpack build and fixture-auth/real-Postgres tests passed for all preferences, saved fields, owner isolation, concurrent retries and sidebar reload. Browser click-through/visual QA remains unverified.
-- Dashboard shell: saved dashboard initializes the picker; additional dashboard previews remain session-only. Agents are persisted per owner in `ai_agents`, loaded on page requests, and appended immediately from the creation API response without refresh. Sidebar collapses to an icon/avatar rail; mobile uses a focus-managed drawer. Main content remains the widgets empty state.
+- Chat verification (2026-12-11): TypeScript, webpack build and fixture-auth/real-Postgres tests passed, including owned chat URLs, cross-user/unknown 404s, saved config, demo fallbacks and composer/right-panel rendering. Browser click-through/visual QA remains unverified.
+- Dashboard shell: saved dashboard initializes the picker; additional dashboard previews remain session-only. Agents are persisted per owner in `ai_agents`, loaded on page requests, and appended immediately from the creation API response without refresh. Sidebar collapses to an icon/avatar rail; mobile uses a focus-managed drawer. Dashboard content starts with the widgets empty state; agent links open owner-guarded chat URLs. Chat uses saved config plus labeled local demo replies/browser/schedules, with no message persistence or execution. `/dashboard/agents/demo` previews a sample agent; timers/drafts reset when switching agents.
 - Agent creation: name/avatar/color/provider/instructions; eight native SVG avatars recolor live. Provider choices (built-in OpenAI, Claude, Codex, ChatGPT, Cursor, Kimi) are preferences only; connection type is server-derived, and credentials/connections/execution are not implemented. Request UUIDs scoped to owner prevent duplicates on retries. Existing dashboard required before creation.
 - Interface: self-hosted Manrope Variable (`@fontsource-variable/manrope` in root layout), cobalt blue accents, light canvas, responsive auth split layout and dashboard sidebar. Sidebar agent rows use 44px avatars and 16px semibold names, with ellipsis for long names; collapsed rails retain avatars only. Shared styles/tokens live in `app/globals.css`; auth includes an accessible password visibility toggle.
 - Installed Next.js updates JSX/dev types in `tsconfig.json` and appends its framework guidance to `AGENTS.md` during development. Better Auth remains installed from the scaffold but is no longer used by application auth.

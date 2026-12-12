@@ -29,10 +29,12 @@ async function dashboard(entry) {
 try {
   const valid = { name: "Luna test agent", avatar: "mochi", color: "#7c3aed", provider: "claude", instructions: "Be concise.\nAsk before making assumptions.", requestId: randomUUID() };
   assert.equal((await request("/api/agents")).status, 401);
+  assert.equal((await request("/dashboard/agents/demo")).headers.get("location"), "/sign-in");
   assert.equal((await request("/api/agents", { body: valid })).status, 401);
   const a = await account("Agent smoke A");
   const b = await account("Agent smoke B");
   assert.equal((await request("/api/agents", { cookie: a.cookie, body: valid })).status, 409);
+  assert.equal((await request("/dashboard/agents/demo", { cookie: a.cookie })).headers.get("location"), "/create-dashboard");
   await dashboard(a); await dashboard(b);
   assert.equal((await request("/api/agents", { cookie: a.cookie, body: valid, requestOrigin: "https://other.example" })).status, 403);
   for (const invalid of [{ name: " " }, { name: "x".repeat(61) }, { avatar: "unknown" }, { color: "red" }, { provider: "unknown" }, { instructions: "x".repeat(4001) }, { instructions: 123 }, { requestId: "bad" }]) {
@@ -75,6 +77,21 @@ try {
   assert.match(htmlA, /Luna test agent/); assert.match(htmlA, /agent-character-mochi/); assert.match(htmlA, /No widgets added yet/); assert.doesNotMatch(htmlA, /Other account agent/);
   const htmlB = await (await request("/dashboard", { cookie: b.cookie })).text();
   assert.match(htmlB, /Other account agent/); assert.doesNotMatch(htmlB, /Luna test agent/);
+  const chat = await request(`/dashboard/agents/${saved.id}`, { cookie: a.cookie });
+  assert.equal(chat.status, 200);
+  const chatHtml = await chat.text();
+  for (const expected of ["Luna test agent", "Ask before making assumptions.", "Cloud browser", "Schedule history", "View larger preview", "Send prompt", "Demo chat", "claude"]) assert.ok(chatHtml.includes(expected), `Chat is missing ${expected}`);
+  assert.equal((await request(`/dashboard/agents/${saved.id}`, { cookie: b.cookie })).status, 404);
+  assert.equal((await request(`/dashboard/agents/${randomUUID()}`, { cookie: a.cookie })).status, 404);
+  assert.equal((await request(`/dashboard/agents/${saved.id}`)).headers.get("location"), "/sign-in");
+  const demo = await request("/dashboard/agents/demo", { cookie: a.cookie });
+  assert.equal(demo.status, 200);
+  assert.match(await demo.text(), /Preview conversation/);
+  const blankInstructions = await request(`/dashboard/agents/${otherAgent.id}`, { cookie: b.cookie });
+  assert.equal(blankInstructions.status, 200);
+  assert.match(await blankInstructions.text(), /Sample/);
+  assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 6);
+  console.log("PASS: chat route ownership, direct links, saved configuration, fallback demo content, composer and right-panel rendering.");
   console.log("PASS: validation, CSRF/auth guards, dashboard requirement, all provider preferences, avatar/color/instructions persistence, owner isolation, idempotent concurrent creation and sidebar persistence on reload.");
 } finally {
   try {
