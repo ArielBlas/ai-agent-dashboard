@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, CalendarClock, Check, CheckCircle2, ChevronDown, Clock3, Copy, FileText, Globe2, Maximize2, MessageSquarePlus, Paperclip, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
+import { AgentConfiguration } from "@/components/agents/agent-configuration";
 import { AgentAvatar } from "@/components/agents/agent-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { agentProviders, type AgentDetails } from "@/lib/agent-options";
-import { demoScheduleHistory, initialDemoMessages, sampleInstructions, type ChatMessage } from "@/lib/agent-chat-demo";
+import { demoScheduleHistory, initialDemoMessages, type ChatMessage } from "@/lib/agent-chat-demo";
 
 function BrowserPreview({ large = false }: { large?: boolean }) {
   return <div className={`ac-browser${large ? " ac-browser-large" : ""}`} aria-label="Illustrative browser preview, not a live browser">
@@ -13,7 +14,7 @@ function BrowserPreview({ large = false }: { large?: boolean }) {
   </div>;
 }
 
-export function AgentChatWorkspace({ agent, userName }: { agent: AgentDetails; userName: string }) {
+export function AgentChatWorkspace({ agent, userName, onAgentUpdated }: { agent: AgentDetails; userName: string; onAgentUpdated: (agent: AgentDetails) => void }) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => initialDemoMessages(agent.name));
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
@@ -65,8 +66,10 @@ export function AgentChatWorkspace({ agent, userName }: { agent: AgentDetails; u
   }
   function configuration() {
     return <aside className="ac-configuration" aria-label="Agent configuration">
-      <section className="ac-config-section"><div className="ac-section-heading"><h2>Agent configuration</h2><span className="ac-subtle-tag">{agent.id === "demo" ? "Demo" : "Saved"}</span></div><div className="ac-agent-identity"><AgentAvatar avatar={agent.avatar} color={agent.color} size={57} /><div><strong>{agent.name}</strong><span>{provider.shortName} <i /> Not connected</span></div></div><div className="ac-instructions"><h3>Instructions {(!agent.instructions || agent.id === "demo") && <span className="ac-demo-tag">Sample</span>}</h3><p>{agent.instructions || sampleInstructions}</p></div></section>
+      <AgentConfiguration agent={agent} onUpdated={onAgentUpdated} />
+      <hr className="ac-section-divider" />
       <section className="ac-config-section"><div className="ac-section-heading"><h2><Globe2 size={16} /> Cloud browser</h2><span className="ac-demo-tag">Demo</span></div><BrowserPreview /><button className="ac-expand-browser" onClick={() => { setDetailsOpen(false); setBrowserOpen(true); }}><Maximize2 size={14} /> View larger preview</button><p className="ac-section-note">Illustrative preview. A live browser will appear here when connected.</p></section>
+      <hr className="ac-section-divider" />
       <section className="ac-config-section"><div className="ac-section-heading"><h2><CalendarClock size={16} /> Schedule history</h2><span className="ac-demo-tag">Sample</span></div><div className="ac-schedule-list">{demoScheduleHistory.map(item => <button key={item.id} className="ac-schedule-item" onClick={() => { setDetailsOpen(false); setRun(item); }}><span className={`ac-run-icon${item.status === "Scheduled" ? " scheduled" : ""}`}>{item.status === "Scheduled" ? <Clock3 size={16} /> : <CheckCircle2 size={16} />}</span><span><strong>{item.name}</strong><small>{item.when}</small></span><span className="ac-run-status">{item.status}</span></button>)}</div><p className="ac-section-note">Example activity only. No jobs have been scheduled or run.</p></section>
     </aside>;
   }

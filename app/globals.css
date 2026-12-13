@@ -723,3 +723,42 @@ a:focus-visible, button:focus-visible { outline: 3px solid #8097ff; outline-offs
 @media (max-width: 1199px) { .ac-layout { grid-template-columns: minmax(0, 1fr); } .ac-details-desktop { display: none; } .ac-chat-header-actions .ac-details-inline-button { display: none; } .ac-chat-header-actions .ac-details-mobile-button { display: inline-grid; } }
 @media (max-width: 767px) { .dw-content.dw-content-chat { height: calc(100dvh - 72px); } .ac-chat-header { padding: 13px 17px; min-height: 72px; } .ac-messages { padding: 20px 17px; } .ac-message { gap: 9px; } .ac-message-text { font-size: .875rem; } .ac-composer-area { padding: 13px 15px 12px; } .ac-composer-caption > span:last-child { display: none; } .ac-message-author > span { font-size: .75rem; } .ac-message-list { gap: 23px; } .ac-demo-banner { margin-bottom: 24px; font-size: .75rem; } }
 @media (max-width: 480px) { .ac-chat-header { padding: 12px; gap: 5px; } .ac-chat-header-actions { gap: 0; } .ac-chat-identity { gap: 7px; } .ac-chat-identity > .agent-character { width: 32px; height: 32px; } .ac-chat-identity h1 { font-size: .875rem; } .ac-chat-identity > div > span { font-size: .75rem; } .ac-browser-toggle > span { display: none; } .ac-composer-options { gap: 3px; } .ac-composer-divider { display: none; } .ac-messages { padding: 18px 12px; } .ac-message-avatar { display: none; } .ac-composer-area { padding: 12px; } .ac-browser-dialog[data-slot="dialog-content"] { padding: 22px 17px; } .ac-browser-large .ac-browser-page { padding: 25px 18px; } .ac-browser-large .ac-browser-page-header > span:last-child { display: none; } .ac-browser-large .ac-browser-page h4 { font-size: 1.5rem; } .ac-browser-large .ac-browser-tiles > div { padding: 15px; } }
+/* Editable agent configuration and explicit section separators */
+.ac-config-section { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+.ac-config-section:last-child { padding-bottom: 8px; }
+.ac-section-divider { border: 0; border-top: 1px solid #dfe6f2; margin: 24px 0; width: 100%; }
+.ac-section-divider.ac-config-inner-divider { margin: 18px 0; }
+.ac-config-edit { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #e2e9f7; border-radius: 6px; background: #fff; padding: 5px 8px; color: #6681bd; font-size: .75rem; cursor: pointer; }
+.ac-config-edit:hover, .ac-config-icon-edit:hover { background: #eef4ff; color: #3455e9; }
+.ac-edit-identity { width: 100%; margin: 0; padding: 3px 0; text-align: left; border: 0; background: transparent; cursor: pointer; border-radius: 8px; }
+.ac-edit-identity:hover strong { color: #3455e9; }
+.ac-edit-avatar { position: relative; flex-shrink: 0; }
+.ac-edit-avatar > span { position: absolute; bottom: 0; right: -2px; width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #6c84bd; border: 1px solid #dce6fa; }
+.ac-instructions-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.ac-instructions-heading > h3 { display: flex; align-items: center; gap: 6px; font-size: .875rem; font-weight: 600; color: #687d9f; }
+.ac-config-icon-edit { display: grid; place-items: center; width: 27px; height: 27px; border: 0; border-radius: 6px; background: transparent; color: #8297bd; cursor: pointer; flex-shrink: 0; }
+.ac-config-form > fieldset, .ac-config-avatar-field { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ac-config-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; color: #5b6f90; margin-bottom: 8px; }
+.ac-config-label > span { color: #7c8da9; font-size: .75rem; font-weight: 400; }
+.ac-config-form input:not([type="radio"]), .ac-config-form textarea { display: block; width: 100%; padding: 10px 11px; border: 1px solid #dce5f5; border-radius: 8px; background: #fff; color: #4e6385; font-size: 1rem; line-height: 1.7; }
+.ac-config-form textarea { min-height: 135px; max-height: 300px; resize: vertical; font-size: .875rem; }
+.ac-config-form input:focus, .ac-config-form textarea:focus { outline: 2px solid #becdf8; outline-offset: 1px; }
+.ac-config-form > fieldset > .ac-config-avatar-field { margin-top: 18px; }
+.ac-config-avatar-field > legend { font-size: .875rem; font-weight: 600; color: #5b6f90; margin-bottom: 10px; }
+.ac-config-avatar-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ac-config-avatar-options > label { position: relative; cursor: pointer; min-width: 0; }
+.ac-config-avatar-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ac-config-avatar-options label > span { display: flex; align-items: center; flex-direction: column; gap: 3px; border: 1px solid #e5ebf8; background: #fff; border-radius: 9px; padding: 5px 0; position: relative; }
+.ac-config-avatar-options label:hover > span { background: #f4f7ff; }
+.ac-config-avatar-options small { font-size: .75rem; color: #7386a6; }
+.ac-config-avatar-options i { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 12px; height: 12px; background: #6381dc; color: #fff; border-radius: 50%; }
+.ac-config-avatar-options input:checked + span { border-color: #819aeb; box-shadow: 0 0 0 1px #819aeb; background: #f6f9ff; }
+.ac-config-avatar-options input:focus-visible + span { outline: 3px solid #bbcfff; outline-offset: 2px; }
+.ac-config-count { display: block; text-align: right; margin-top: 6px; color: #7c8da9; font-size: .7rem; }
+.ac-config-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.ac-config-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 11px; border: 1px solid #e0e7f6; background: #fff; border-radius: 8px; font-size: .875rem; font-weight: 600; color: #7286a7; cursor: pointer; }
+.ac-config-actions > button[type="submit"] { color: #fff; background: #4c6dd8; border-color: #4c6dd8; }
+.ac-config-actions > button:disabled { opacity: .55; cursor: wait; }
+.ac-config-error { font-size: .8rem; line-height: 1.8; color: #b24d65; background: #fff3f6; border: 1px solid #f6dfe5; border-radius: 7px; padding: 10px; margin-top: 13px; }
+.ac-config-saved { display: flex; gap: 5px; align-items: center; margin-top: 11px; font-size: .75rem; color: #527f72; }
+.ac-config-demo-note { margin-top: 11px; font-size: .75rem; line-height: 1.8; color: #7186aa; }

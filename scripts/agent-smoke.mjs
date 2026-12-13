@@ -91,6 +91,33 @@ try {
   assert.equal(blankInstructions.status, 200);
   assert.match(await blankInstructions.text(), /Sample/);
   assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 6);
+  const patchPath = `/api/agents/${saved.id}`;
+  const changes = { name: "  Luna updated  ", avatar: "owl", instructions: "  Keep responses practical.\nAsk one question at a time.  " };
+  assert.equal((await request(patchPath, { method: "PATCH", body: changes })).status, 401);
+  assert.equal((await request(patchPath, { method: "PATCH", body: changes, cookie: a.cookie, requestOrigin: "https://other.example" })).status, 403);
+  assert.equal((await request(patchPath, { method: "PATCH", body: changes, cookie: b.cookie })).status, 404);
+  assert.equal((await request(`/api/agents/${randomUUID()}`, { method: "PATCH", body: changes, cookie: a.cookie })).status, 404);
+  assert.equal((await request("/api/agents/demo", { method: "PATCH", body: changes, cookie: a.cookie })).status, 404);
+  for (const invalid of [{ name: " " }, { name: "x".repeat(61) }, { avatar: "unknown" }, { instructions: "x".repeat(4001) }, { instructions: 123 }, { ownerId: b.id }, { provider: "codex" }]) {
+    assert.equal((await request(patchPath, { method: "PATCH", body: { ...changes, ...invalid }, cookie: a.cookie })).status, 400);
+  }
+  assert.equal((await sql`select name from ai_agents where id = ${saved.id}`)[0].name, saved.name);
+  const edit = await request(patchPath, { method: "PATCH", body: changes, cookie: a.cookie });
+  assert.equal(edit.status, 200);
+  const edited = (await edit.json()).agent;
+  assert.equal(edited.name, "Luna updated"); assert.equal(edited.avatar, "owl"); assert.equal(edited.instructions, changes.instructions.trim());
+  assert.equal(edited.provider, saved.provider); assert.equal(edited.color, saved.color);
+  const [storedEdit] = await sql`select * from ai_agents where id = ${saved.id}`;
+  assert.equal(storedEdit.owner_id, a.id); assert.equal(storedEdit.name, edited.name); assert.equal(storedEdit.avatar, "owl"); assert.equal(storedEdit.instructions, edited.instructions);
+  assert.equal(storedEdit.request_id, saved.request_id); assert.equal(storedEdit.connection_type, saved.connection_type);
+  assert.ok(storedEdit.updated_at > saved.updated_at);
+  const editedChat = await (await request(`/dashboard/agents/${saved.id}`, { cookie: a.cookie })).text();
+  assert.match(editedChat, /Chat with Luna updated/); assert.match(editedChat, /agent-character-owl/); assert.match(editedChat, /Keep responses practical/); assert.match(editedChat, /Edit agent instructions/); assert.match(editedChat, /ac-section-divider/);
+  const clear = await request(patchPath, { method: "PATCH", body: { ...changes, name: edited.name, instructions: "" }, cookie: a.cookie });
+  assert.equal(clear.status, 200);
+  assert.equal((await sql`select instructions from ai_agents where id = ${saved.id}`)[0].instructions, "");
+  assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 6);
+  console.log("PASS: agent edits, trimmed/persisted name/avatar/instructions, cleared instructions, validation, immutable fields, cross-owner protection and updated sidebar/chat rendering.");
   console.log("PASS: chat route ownership, direct links, saved configuration, fallback demo content, composer and right-panel rendering.");
   console.log("PASS: validation, CSRF/auth guards, dashboard requirement, all provider preferences, avatar/color/instructions persistence, owner isolation, idempotent concurrent creation and sidebar persistence on reload.");
 } finally {

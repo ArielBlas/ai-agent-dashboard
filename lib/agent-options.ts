@@ -36,3 +36,14 @@ export function parseAgentInput(value: unknown): AgentInput | null {
   if (typeof body.requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)) return null;
   return { name: body.name.trim(), avatar: body.avatar as AgentAvatarName, color: body.color as string, provider: body.provider as AgentProvider, instructions: typeof body.instructions === "string" ? body.instructions.trim() : "", requestId: body.requestId };
 }
+
+export type AgentConfigurationInput = Pick<AgentInput, "name" | "avatar" | "instructions">;
+export function parseAgentConfiguration(value: unknown): AgentConfigurationInput | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  if (Object.keys(body).some(key => !["name", "avatar", "instructions"].includes(key))) return null;
+  if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 60 || /[\u0000-\u001f\u007f]/.test(body.name)) return null;
+  if (!agentAvatars.some(option => option.id === body.avatar)) return null;
+  if (typeof body.instructions !== "string" || body.instructions.length > 4000 || /\u0000/.test(body.instructions)) return null;
+  return { name: body.name.trim(), avatar: body.avatar as AgentAvatarName, instructions: body.instructions.trim() };
+}
