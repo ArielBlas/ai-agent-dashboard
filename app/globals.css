@@ -640,6 +640,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid #8097ff; outline-offs
 .ac-composer-options > .dw-icon-button { width: 30px; height: 30px; }
 .ac-browser-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; padding: 5px 8px; border: 1px solid transparent; background: transparent; color: #687a96; font-size: .75rem; border-radius: 7px; cursor: pointer; }
 .ac-browser-toggle:hover, .ac-browser-toggle.active { color: #5474d7; background: #eff4ff; border-color: #e4ecff; }
+.ac-composer-options button:disabled { opacity: .45; cursor: not-allowed; background: transparent; border-color: transparent; }
 .ac-composer-divider { width: 1px; height: 15px; background: #e9edf6; }
 .ac-style-select { position: relative; display: inline-flex; align-items: center; }
 .ac-style-select > select { appearance: none; border: 0; background: transparent; padding: 5px 20px 5px 5px; font-size: .75rem; color: #687a96; cursor: pointer; max-width: 90px; }

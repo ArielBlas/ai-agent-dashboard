@@ -20,11 +20,13 @@ export const agentProviders = [
   { id: "codex", name: "Codex subscription", shortName: "Codex", connectionType: "subscription" },
   { id: "chatgpt", name: "ChatGPT subscription", shortName: "ChatGPT", connectionType: "subscription" },
   { id: "cursor", name: "Cursor subscription", shortName: "Cursor", connectionType: "subscription" },
+  { id: "gemini", name: "Gemini connection", shortName: "Gemini", connectionType: "subscription" },
+  { id: "custom", name: "Other compatible model", shortName: "Custom model", connectionType: "external" },
   { id: "kimi", name: "Kimi subscription", shortName: "Kimi", connectionType: "subscription" },
 ] as const;
 export type AgentAvatarName = typeof agentAvatars[number]["id"];
 export type AgentProvider = typeof agentProviders[number]["id"];
-export type AgentConnectionType = "platform" | "subscription";
+export type AgentConnectionType = "platform" | "subscription" | "external";
 export type AgentInput = { name: string; avatar: AgentAvatarName; color: string; provider: AgentProvider; instructions: string; requestId: string };
 export type AgentDetails = Omit<AgentInput, "requestId"> & { id: string; connectionType: AgentConnectionType; createdAt: string };
 export function parseAgentInput(value: unknown): AgentInput | null {

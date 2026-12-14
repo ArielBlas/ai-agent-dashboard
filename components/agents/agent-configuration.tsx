@@ -3,9 +3,10 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { Check, LoaderCircle, Pencil } from "lucide-react";
 import { AgentAvatar } from "@/components/agents/agent-avatar";
 import { agentAvatars, agentProviders, parseAgentConfiguration, type AgentAvatarName, type AgentDetails } from "@/lib/agent-options";
+import type { AgentRuntimeStatus } from "@/lib/agent-runtime/contracts";
 import { sampleInstructions } from "@/lib/agent-chat-demo";
 
-export function AgentConfiguration({ agent, onUpdated }: { agent: AgentDetails; onUpdated: (agent: AgentDetails) => void }) {
+export function AgentConfiguration({ agent, onUpdated, runtimeStatus }: { agent: AgentDetails; onUpdated: (agent: AgentDetails) => void; runtimeStatus?: AgentRuntimeStatus | null }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(agent.name);
@@ -48,7 +49,7 @@ export function AgentConfiguration({ agent, onUpdated }: { agent: AgentDetails; 
       <hr className="ac-section-divider ac-config-inner-divider" />
       <label htmlFor={`${id}-instructions`} className="ac-config-label">Instructions <span>Optional</span></label><textarea id={`${id}-instructions`} value={instructions} onChange={event => setInstructions(event.target.value)} rows={6} maxLength={4000} placeholder="How should your agent help you?" aria-describedby={`${id}-count`} /><span className="ac-config-count" id={`${id}-count`}>{instructions.length.toLocaleString()} / 4,000 characters</span>
     </fieldset>{agent.id === "demo" && <p className="ac-config-demo-note">Sample agent: these edits stay in this view only.</p>}{error && <p className="ac-config-error" role="alert">{error}</p>}<div className="ac-config-actions"><button type="button" onClick={cancel} disabled={pending}>Cancel</button><button type="submit" disabled={pending}>{pending && <LoaderCircle size={14} className="animate-spin" />}{pending ? "Saving…" : "Save changes"}</button></div></form> : <>
-      <button className="ac-agent-identity ac-edit-identity" onClick={edit} aria-label="Edit agent avatar and name" title="Edit avatar and name"><span className="ac-edit-avatar"><AgentAvatar avatar={agent.avatar} color={agent.color} size={57} /><span><Pencil size={11} /></span></span><div><strong>{agent.name}</strong><span>{provider.shortName} <i /> Not connected</span></div></button>
+      <button className="ac-agent-identity ac-edit-identity" onClick={edit} aria-label="Edit agent avatar and name" title="Edit avatar and name"><span className="ac-edit-avatar"><AgentAvatar avatar={agent.avatar} color={agent.color} size={57} /><span><Pencil size={11} /></span></span><div><strong>{agent.name}</strong><span>{provider.shortName} <i /> {runtimeStatus?.available ? "Configured" : "Setup required"}</span></div></button>
       <hr className="ac-section-divider ac-config-inner-divider" />
       <div className="ac-instructions"><div className="ac-instructions-heading"><h3>Instructions {(!agent.instructions || agent.id === "demo") && <span className="ac-demo-tag">Sample</span>}</h3><button className="ac-config-icon-edit" onClick={edit} aria-label="Edit agent instructions" title="Edit instructions"><Pencil size={13} /></button></div><p>{agent.instructions || sampleInstructions}</p></div>
     </>}{notice && <p className="ac-config-saved" role="status"><Check size={13} />{notice}</p>}</section>;

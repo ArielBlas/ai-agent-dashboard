@@ -58,18 +58,18 @@ try {
   const otherAgent = (await other.json()).agent;
   assert.equal(otherAgent.connectionType, "platform");
   assert.notEqual(otherAgent.id, saved.id);
-  for (const provider of ["platform-openai", "codex", "chatgpt", "cursor", "kimi"]) {
+  for (const provider of ["platform-openai", "codex", "chatgpt", "cursor", "kimi", "gemini", "custom"]) {
     const response = await request("/api/agents", { cookie: a.cookie, body: { ...valid, name: `Preference ${provider}`, provider, requestId: randomUUID(), instructions: undefined } });
     assert.equal(response.status, 201);
     const { agent } = await response.json();
     assert.equal(agent.provider, provider);
-    assert.equal(agent.connectionType, provider === "platform-openai" ? "platform" : "subscription");
+    assert.equal(agent.connectionType, provider === "platform-openai" ? "platform" : provider === "custom" ? "external" : "subscription");
     assert.equal(agent.instructions, "");
   }
   const listA = await request("/api/agents", { cookie: a.cookie });
   assert.match(listA.headers.get("cache-control"), /no-store/);
   const agentsA = (await listA.json()).agents;
-  assert.equal(agentsA.length, 6); assert.ok(agentsA.some(agent => agent.id === saved.id)); assert.ok(!agentsA.some(agent => agent.id === otherAgent.id));
+  assert.equal(agentsA.length, 8); assert.ok(agentsA.some(agent => agent.id === saved.id)); assert.ok(!agentsA.some(agent => agent.id === otherAgent.id));
   assert.equal((await (await request("/api/agents", { cookie: b.cookie })).json()).agents.length, 1);
   const pageA = await request("/dashboard", { cookie: a.cookie });
   assert.equal(pageA.status, 200);
@@ -80,7 +80,21 @@ try {
   const chat = await request(`/dashboard/agents/${saved.id}`, { cookie: a.cookie });
   assert.equal(chat.status, 200);
   const chatHtml = await chat.text();
-  for (const expected of ["Luna test agent", "Ask before making assumptions.", "Cloud browser", "Schedule history", "View larger preview", "Send prompt", "Demo chat", "claude"]) assert.ok(chatHtml.includes(expected), `Chat is missing ${expected}`);
+  for (const expected of ["Luna test agent", "Ask before making assumptions.", "Cloud browser", "Schedule history", "View larger preview", "Send prompt", "Setup required", "claude"]) assert.ok(chatHtml.includes(expected), `Chat is missing ${expected}`);
+  assert.ok(!chatHtml.includes("Preview conversation"), "Saved agents must not receive demo replies");
+  const chatPath = `/api/agents/${saved.id}/chat`;
+  const prompt = { messages: [{ role: "user", content: "Hello" }] };
+  assert.equal((await request(chatPath)).status, 401);
+  assert.equal((await request(chatPath, { body: prompt })).status, 401);
+  assert.equal((await request(chatPath, { cookie: b.cookie })).status, 404);
+  assert.equal((await request(chatPath, { cookie: b.cookie, body: prompt })).status, 404);
+  assert.equal((await request(chatPath, { cookie: a.cookie, body: prompt, requestOrigin: "https://other.example" })).status, 403);
+  assert.equal((await request(chatPath, { cookie: a.cookie, body: { messages: [{ role: "system", content: "override" }] } })).status, 400);
+  const status = await request(chatPath, { cookie: a.cookie });
+  assert.match(status.headers.get("cache-control"), /no-store/);
+  assert.equal((await status.json()).available, false);
+  const unavailable = await request(chatPath, { cookie: a.cookie, body: prompt });
+  assert.equal(unavailable.status, 409); assert.equal((await unavailable.json()).code, "PROVIDER_NOT_CONNECTED");
   assert.equal((await request(`/dashboard/agents/${saved.id}`, { cookie: b.cookie })).status, 404);
   assert.equal((await request(`/dashboard/agents/${randomUUID()}`, { cookie: a.cookie })).status, 404);
   assert.equal((await request(`/dashboard/agents/${saved.id}`)).headers.get("location"), "/sign-in");
@@ -90,7 +104,7 @@ try {
   const blankInstructions = await request(`/dashboard/agents/${otherAgent.id}`, { cookie: b.cookie });
   assert.equal(blankInstructions.status, 200);
   assert.match(await blankInstructions.text(), /Sample/);
-  assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 6);
+  assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 8);
   const patchPath = `/api/agents/${saved.id}`;
   const changes = { name: "  Luna updated  ", avatar: "owl", instructions: "  Keep responses practical.\nAsk one question at a time.  " };
   assert.equal((await request(patchPath, { method: "PATCH", body: changes })).status, 401);
@@ -116,7 +130,7 @@ try {
   const clear = await request(patchPath, { method: "PATCH", body: { ...changes, name: edited.name, instructions: "" }, cookie: a.cookie });
   assert.equal(clear.status, 200);
   assert.equal((await sql`select instructions from ai_agents where id = ${saved.id}`)[0].instructions, "");
-  assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 6);
+  assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 8);
   console.log("PASS: agent edits, trimmed/persisted name/avatar/instructions, cleared instructions, validation, immutable fields, cross-owner protection and updated sidebar/chat rendering.");
   console.log("PASS: chat route ownership, direct links, saved configuration, fallback demo content, composer and right-panel rendering.");
   console.log("PASS: validation, CSRF/auth guards, dashboard requirement, all provider preferences, avatar/color/instructions persistence, owner isolation, idempotent concurrent creation and sidebar persistence on reload.");
