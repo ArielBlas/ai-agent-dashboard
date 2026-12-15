@@ -641,6 +641,15 @@ a:focus-visible, button:focus-visible { outline: 3px solid #8097ff; outline-offs
 .ac-browser-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; padding: 5px 8px; border: 1px solid transparent; background: transparent; color: #687a96; font-size: .75rem; border-radius: 7px; cursor: pointer; }
 .ac-browser-toggle:hover, .ac-browser-toggle.active { color: #5474d7; background: #eff4ff; border-color: #e4ecff; }
 .ac-composer-options button:disabled { opacity: .45; cursor: not-allowed; background: transparent; border-color: transparent; }
+.ac-basic-tools { display: flex; flex-wrap: wrap; gap: 7px; }
+.ac-basic-tools > span { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; background: #eff4ff; border: 1px solid #e0e9ff; border-radius: 8px; color: #4768be; font-size: .72rem; font-weight: 600; }
+.ac-message-sources { margin-top: 12px; }
+.ac-message-sources > strong { display: block; margin-bottom: 6px; color: #687a96; font-size: .72rem; }
+.ac-message-sources > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-message-sources a { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 9px; border: 1px solid #dce6fc; border-radius: 7px; background: #f4f7ff; color: #3455b9; font-size: .75rem; text-decoration: underline; text-underline-offset: 3px; }
+.ac-message-sources a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-message-sources a:focus-visible { outline: 2px solid #3455e9; outline-offset: 2px; }
+.ac-message-text a { color: #3455b9; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .ac-composer-divider { width: 1px; height: 15px; background: #e9edf6; }
 .ac-style-select { position: relative; display: inline-flex; align-items: center; }
 .ac-style-select > select { appearance: none; border: 0; background: transparent; padding: 5px 20px 5px 5px; font-size: .75rem; color: #687a96; cursor: pointer; max-width: 90px; }

@@ -7,6 +7,7 @@ import { publicRuntimeError } from "../lib/agent-runtime/errors";
 import { AgentIntegrationRegistry } from "../lib/agent-runtime/integrations";
 import { modelFromConnection, resolveAgentModel, trustedEndpoint, type UserModelConnection } from "../lib/agent-runtime/providers";
 import { prepareAgentRun } from "../lib/agent-runtime/runner";
+import { calculate, currentTime, searchWeb } from "../lib/agent-runtime/basic-tools";
 import type { AgentDetails } from "../lib/agent-options";
 
 const agent: AgentDetails = { id: "agent-a", name: "Luna", avatar: "mochi", color: "#3455e9", provider: "claude", connectionType: "subscription", instructions: "Use Spanish when helpful.", createdAt: new Date(0).toISOString() };
@@ -64,7 +65,7 @@ test("native OpenAI configuration requires credentials and enables bounded reaso
     for (const [key, value] of Object.entries({ OPENAI_API_KEY: saved.key, OPENAI_AGENT_MODEL: saved.model, OPENAI_AGENT_REASONING: saved.reasoning })) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
   }
 });
-test("real SDK runner streams with persisted instructions, normalized history and no default tools", async () => {
+test("real SDK runner streams with persisted instructions, normalized history and basic tools", async () => {
   const model = new ScriptedModel([modelResponse([assistantMessage("Hola, ¿en qué puedo ayudarte?")])]);
   const run = await prepareAgentRun("user-a", agent, { ...input, messages: [...input.messages, { role: "assistant", content: "Hello!" }, { role: "user", content: "Continue in Spanish" }] }, new AbortController().signal, dependencies(model));
   assert.equal(await collect(run), "Hola, ¿en qué puedo ayudarte?");
@@ -72,8 +73,76 @@ test("real SDK runner streams with persisted instructions, normalized history an
   assert.equal(model.firstCall!.streamed, true); assert.equal(request.tracing, false);
   assert.match(String(request.systemInstructions), /Use Spanish when helpful/);
   assert.match(String(request.systemInstructions), /Think carefully and privately/);
-  assert.match(String(request.systemInstructions), /none; text conversation only/);
-  assert.equal(request.tools.length, 0); assert.equal(request.input.length, 3); model.assertComplete();
+  assert.match(String(request.systemInstructions), /calculator, current_time/);
+  assert.deepEqual(request.tools.map(item => item.name).filter(name => name !== "web_search"), ["calculator", "current_time"]);
+  assert.equal(request.input.length, 3); model.assertComplete();
+});
+test("calculator handles arithmetic precedence and rejects code, invalid and unbounded expressions", () => {
+  for (const [expression, answer] of [["2 + 3 * 4", 14], ["(2 + 3) * 4", 20], ["2^3^2", 512], ["-2^2", -4], ["2^-3", .125], ["10%3", 1], ["0.1+0.2", .3], ["1e3 / .5", 2000]] as const) assert.equal(calculate(expression), answer);
+  for (const expression of ["", "process.env", "globalThis.fetch('https://evil.test')", "1/0", "3%0", "2+", "2(3)", "(2+3", "1e999", "9".repeat(301), "(".repeat(100)+"1"+")".repeat(100)]) assert.throws(() => calculate(expression));
+});
+test("clock reports UTC and requested IANA timezone deterministically", () => {
+  const result = currentTime("America/Argentina/Buenos_Aires", new Date("2026-12-14T15:00:00Z"));
+  assert.equal(result.utc, "2026-12-14T15:00:00.000Z"); assert.match(result.local, /12:00:00 PM/);
+  assert.equal(result.timeZone, "America/Argentina/Buenos_Aires");
+  assert.throws(() => currentTime("Made/Up"), /Unknown timezone/);
+});
+test("default tools execute through the SDK with no external account connection", async () => {
+  const model = new ScriptedModel([
+    modelResponse([functionCall("calculator", { expression: "(15+5)*3" }, { callId: "calc" }), functionCall("current_time", { timeZone: "UTC" }, { callId: "clock" })]),
+    modelResponse([assistantMessage("The result is 60.")]),
+  ]);
+  const run = await prepareAgentRun("user-a", agent, input, new AbortController().signal, { ...dependencies(model), search: null });
+  assert.deepEqual(run.tools, ["calculator", "current_time"]);
+  assert.equal(await collect(run), "The result is 60.");
+  assert.match(JSON.stringify(model.lastCall?.request.input), /60/); assert.match(JSON.stringify(model.lastCall?.request.input), /timeZone/); model.assertComplete();
+});
+test("web search is provider independent, emits sources and limits requests per run", async () => {
+  let searches = 0; const emitted: unknown[] = [];
+  const model = new ScriptedModel([
+    modelResponse([0, 1, 2].map(n => functionCall("web_search", { query: `news ${n}` }, { callId: `search-${n}` }))),
+    modelResponse([assistantMessage("Here are the sourced findings.")]),
+  ]);
+  const run = await prepareAgentRun("user-a", agent, input, new AbortController().signal, { ...dependencies(model), search: async (_query, signal) => { assert.equal(signal.aborted, false); searches++; return { summary: "Verified result", sources: [{ title: "Source", url: "https://example.com/" }] }; }, onSources: sources => emitted.push(sources) });
+  assert.ok(run.tools.includes("web_search")); assert.equal(await collect(run), "Here are the sourced findings.");
+  assert.equal(searches, 2); assert.equal(emitted.length, 2); assert.match(JSON.stringify(model.lastCall?.request.input), /Search limit reached/);
+});
+test("text-only models receive no unsupported tools", async () => {
+  const model = new ScriptedModel([modelResponse([assistantMessage("Text only")])]);
+  const run = await prepareAgentRun("user-a", agent, input, new AbortController().signal, { connections: { resolve: async () => ({ ...connection(model), capabilities: { tools: false, reasoning: false } }) } });
+  assert.deepEqual(run.tools, []); assert.equal(await collect(run), "Text only"); assert.equal(model.firstCall!.request.tools.length, 0);
+});
+test("OpenAI web search uses a bounded non-stored request and extracts only safe citations", async () => {
+  const originalFetch = globalThis.fetch;
+  const saved = { key: process.env.OPENAI_API_KEY, enabled: process.env.OPENAI_WEB_SEARCH_ENABLED };
+  let requested = false;
+  process.env.OPENAI_API_KEY = "fixture-only"; process.env.OPENAI_WEB_SEARCH_ENABLED = "true";
+  globalThis.fetch = async (_url, init) => {
+    requested = true;
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.store, false); assert.equal(body.tool_choice, "required"); assert.equal(body.max_tool_calls, 2); assert.equal(body.tools[0].type, "web_search"); assert.equal(body.max_output_tokens, 2000); assert.ok(init?.signal);
+    return Response.json({ id: "search-fixture", status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "A sourced summary", annotations: [
+      { type: "url_citation", title: "Safe source", url: "https://example.com/news", start_index: 0, end_index: 8 },
+      { type: "url_citation", title: "Duplicate", url: "https://example.com/news", start_index: 0, end_index: 8 },
+      { type: "url_citation", title: "Unsafe", url: "javascript:alert(1)", start_index: 0, end_index: 8 },
+      { type: "url_citation", title: "Credentials", url: "https://user:secret@example.test/", start_index: 0, end_index: 8 },
+    ] }] }] });
+  };
+  try {
+    const result = await searchWeb("test news", new AbortController().signal);
+    assert.equal(requested, true); assert.equal(result.summary, "A sourced summary"); assert.equal(result.sources.length, 1); assert.equal(result.sources[0].url, "https://example.com/news");
+    process.env.OPENAI_WEB_SEARCH_ENABLED = "false";
+    await assert.rejects(searchWeb("disabled", new AbortController().signal), /not configured/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries({ OPENAI_API_KEY: saved.key, OPENAI_WEB_SEARCH_ENABLED: saved.enabled })) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+  }
+});
+test("search failure is sanitized so the model can explain the limitation", async () => {
+  const model = new ScriptedModel([modelResponse([functionCall("web_search", { query: "news" }, { callId: "failed-search" })]), modelResponse([assistantMessage("Search is temporarily unavailable.")])]);
+  const run = await prepareAgentRun("user-a", agent, input, new AbortController().signal, { ...dependencies(model), search: async () => { throw new Error("secret upstream credentials"); } });
+  assert.equal(await collect(run), "Search is temporarily unavailable.");
+  assert.doesNotMatch(JSON.stringify(model.lastCall?.request.input), /secret upstream/); assert.match(JSON.stringify(model.lastCall?.request.input), /Do not invent results/);
 });
 test("native OpenAI transport serializes reasoning and streams Responses API events", async () => {
   const originalFetch = globalThis.fetch;

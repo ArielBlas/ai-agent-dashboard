@@ -35,13 +35,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     release = () => { if (released) return; released = true; const remaining = (active.get(userId) ?? 1) - 1; if (remaining > 0) active.set(userId, remaining); else active.delete(userId); };
     const controller = new AbortController();
     const signal = AbortSignal.any([request.signal, controller.signal, AbortSignal.timeout(90_000)]);
-    const prepared = await prepareAgentRun(userId, agent, input, signal);
+    let emitSources: ((event: ChatStreamEvent) => void) | undefined;
+    const prepared = await prepareAgentRun(userId, agent, input, signal, { onSources: sources => emitSources?.({ type: "sources", sources }) });
     const encoder = new TextEncoder(); let disconnected = false;
     const body = new ReadableStream<Uint8Array>({
       async start(stream) {
         function emit(event: ChatStreamEvent) { if (!disconnected) stream.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)); }
+        emitSources = emit;
         try {
-          emit({ type: "metadata", provider: prepared.provider, model: prepared.model });
+          emit({ type: "metadata", provider: prepared.provider, model: prepared.model, tools: prepared.tools });
           for await (const delta of prepared.text()) emit({ type: "text", delta });
           signal.throwIfAborted(); emit({ type: "done" });
         } catch (error) {

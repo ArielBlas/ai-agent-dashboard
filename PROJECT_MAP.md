@@ -1,6 +1,6 @@
 # Project map
 
-Last verified: 2026-12-13. Read this index first; open only the source needed for the current task.
+Last verified: 2026-12-14. Read this index first; open only the source needed for the current task.
 
 ## Overview
 
@@ -49,7 +49,7 @@ Last verified: 2026-12-13. Read this index first; open only the source needed fo
 │   ├── use-mobile.ts               Responsive viewport hook
 │   └── use-highlighted-code.ts     Client syntax-highlighting hook
 ├── lib/
-│   ├── agent-runtime/             contracts, errors, instructions, integrations, providers, runner (.ts); see AGENT_RUNTIME.md
+│   ├── agent-runtime/             basic-tools, default-tool-options, contracts, errors, instructions, integrations, providers, runner (.ts); see AGENT_RUNTIME.md
 │   ├── agent-chat-demo.ts          Clearly labeled sample agent/messages/instructions/schedule data
 │   ├── agent-options.ts            Shared avatar/color/provider choices, validation and DTO types
 │   ├── agents.ts                   Owner-scoped agent loading and safe DTO serialization
@@ -140,10 +140,10 @@ tooltip trace
 - Social OAuth starts currently fail Cloudhike’s localhost return-site allowlist check (HTTP 400). Email auth, database persistence and callback exchange passed live tests; TypeScript and webpack production build passed. See `AUTH_SETUP.md` for the remaining setup and verification limits.
 - `DATABASE_URL` is required for app profiles. Drizzle scripts load `.env.local` and prefer `DIRECT_URL` for migrations. The hot-reload-safe database pool has at most five connections.
 - First-dashboard onboarding: `/create-dashboard` saves name/icon/color/template to `dashboards` via `POST /api/dashboards`. Blank is default; other templates are placeholders. All login/callback and page guards choose setup or dashboard from an owner-scoped DB lookup. One initial dashboard per owner; concurrent retries return the existing record without updating it.
-- Runtime verification (2026-12-13): 10 SDK tests, TypeScript, webpack build and fixture-auth/real-Postgres agent/API checks passed; test records cleaned up. Browser/visual QA and paid live-model calls remain unverified.
+- Runtime verification (2026-12-14): 17 SDK/basic-tool tests, TypeScript and webpack build passed. Fixture-auth/real-Postgres agent/API checks last passed 2026-12-13 with cleanup. Browser/visual QA and paid live-model/search calls remain unverified.
 - Dashboard shell: saved dashboard initializes the picker; additional dashboard previews remain session-only. Agents are persisted per owner in `ai_agents`, loaded on page requests, and appended immediately from the creation API response without refresh. Sidebar collapses to an icon/avatar rail; mobile uses a focus-managed drawer. Dashboard content starts with the widgets empty state; agent links open owner-guarded chat URLs. Saved agents stream SDK text replies when configured; history stays in the view. Browser/schedules remain labeled samples. `/dashboard/agents/demo` previews a sample agent; timers/drafts reset when switching agents.
 - Agent creation/editing: name/avatar/color/provider/instructions at creation; PATCH supports owner-scoped name/avatar/instructions updates only. Inline config Save/Cancel retains failed drafts; successful saves update sidebar/header/config via shared client state. Demo-agent edits remain local. Explicit dividers separate configuration identity, instructions, browser and history. Eight SVG avatars recolor live. Built-in OpenAI uses a server credential; Claude/Codex/ChatGPT/Cursor/Kimi/Gemini/custom need authorized connections. Connection type is server-derived. Request UUIDs scoped to owner prevent duplicates on retries. Existing dashboard required before creation.
-- Runtime: server-only per-request Agents SDK runner, native OpenAI Responses (default `gpt-5.6-luna`, medium reasoning), Anthropic/Gemini/compatible/custom Model adapter boundaries. `OPENAI_API_KEY` is not configured. No user connection vault/OAuth flow yet; subscription choices grant no access. No tools enabled; registry prepares future scoped integrations/browser sessions and blocks writes pending approval UI. See `AGENT_RUNTIME.md` for limits and next steps.
+- Runtime: server-only per-request Agents SDK runner, native OpenAI Responses (default `gpt-5.6-luna`, medium reasoning), Anthropic/Gemini/compatible/custom Model adapter boundaries. `OPENAI_API_KEY` is not configured. No user connection vault/OAuth flow yet; subscription choices grant no access. Calculator/Date & Time are automatic for tool-capable models; Web Search uses the platform OpenAI key with bounded requests and clickable source events. External integration/browser registry stays disabled and blocks writes pending approval UI. See `AGENT_RUNTIME.md` for limits and next steps.
 - Interface: self-hosted Manrope Variable (`@fontsource-variable/manrope` in root layout), cobalt blue accents, light canvas, responsive auth split layout and dashboard sidebar. Sidebar agent rows use 44px avatars and 16px semibold names, with ellipsis for long names; collapsed rails retain avatars only. Shared styles/tokens live in `app/globals.css`; auth includes an accessible password visibility toggle.
 - Installed Next.js updates JSX/dev types in `tsconfig.json` and appends its framework guidance to `AGENTS.md` during development. Better Auth remains installed from the scaffold but is no longer used by application auth.
 

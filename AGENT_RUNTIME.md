@@ -24,13 +24,23 @@ Claude, Codex, ChatGPT, Cursor, Kimi and Gemini choices currently save a prefere
 
 `instructions.ts` asks the agent to think privately, check assumptions, explain conclusions clearly, respect the user's language, and admit uncertainty. Saved preferences are subordinate to application authorization and actual capabilities. No hidden chain-of-thought is returned to the UI. Reasoning effort is configured only for models declaring support.
 
-`runner.ts` creates an isolated agent per request. Tracing is disabled, provider storage is disabled where supported, output is capped at 8,192 tokens and runs at four turns. The authenticated, same-origin chat endpoint caps history at 40 alternating user/assistant messages, 6,000 characters per message and 60,000 total, with a 90-second timeout and two simultaneous runs per user/process. Stop/disconnect propagates cancellation. Only metadata, assistant text, completion and sanitized errors reach the client; SDK/tool/reasoning events stay on the server.
+`runner.ts` creates an isolated agent per request. Tracing is disabled, provider storage is disabled where supported, output is capped at 8,192 tokens and runs at four turns. The authenticated, same-origin chat endpoint caps history at 40 alternating user/assistant messages, 6,000 characters per message and 60,000 total, with a 90-second timeout and two simultaneous runs per user/process. Stop/disconnect propagates cancellation. Only metadata, assistant text, cited sources, completion and sanitized errors reach the client; SDK/tool/reasoning events stay on the server.
+
+## Default basic tools
+
+Every tool-capable model receives Calculator and Date & Time automatically. Calculator uses a bounded arithmetic parser (no JavaScript execution), supporting parentheses, +, -, *, /, remainder % and exponent ^; floating point results are rounded to 15 significant digits. Date & Time supports IANA timezones and defaults to UTC through agent instructions when the user's zone is unknown. These read-only tools need no external account connection. Models without tool support receive neither tool.
+
+Web Search is also enabled automatically when `OPENAI_API_KEY` is configured and `OPENAI_WEB_SEARCH_ENABLED` is not `false`. It uses the platform OpenAI Responses `web_search` service behind an ordinary SDK function tool, so any connected tool-capable model can use it. This is an explicit platform search service; the selected conversation model stays unchanged. Search queries go to OpenAI and use the platform's API billing, including web-search charges; no additional service key or user OAuth setup is needed. See the [OpenAI web-search guide](https://developers.openai.com/api/docs/guides/tools-web-search).
+
+`OPENAI_WEB_SEARCH_MODEL` optionally selects the search model, defaulting to `OPENAI_AGENT_MODEL` or `gpt-5.6-luna`. It must support hosted web search. For a custom `OPENAI_BASE_URL` without hosted search support, set `OPENAI_WEB_SEARCH_ENABLED=false` or configure a compatible search service. Unsupported models/endpoints report a search failure; they never fabricate results. Search requests have a 25-second timeout, 2,000 output-token cap, no retries or response storage, and at most two hosted search calls. Each chat run allows at most two search requests.
+
+`basic-tools.ts` owns implementations and `default-tool-options.ts` shares client-safe labels. The runner enables them according to model capabilities and includes their names in status/stream metadata. Cited HTTP(S) URLs are sanitized, streamed as a separate `sources` event, and shown as clickable source links alongside the assistant answer. Inline Markdown links and plain HTTP(S) URLs render as safe links; raw HTML is never rendered. Sources stay in the current view with messages. Basic tools appear in agent configuration. Tool credentials, raw failures and internal events stay on the server. Search results are treated as untrusted evidence, not permissions or instructions.
 
 Conversation history stays in the browser component and resets on reload, new chat or agent navigation. It is sent again on each request and is not authoritative evidence of actions or permission. Add server-owned conversation storage and authorization/audit records before enabling integrations with external side effects. Multi-instance production deployments also need shared concurrency/rate limits and account quotas.
 
 ## External tools and Cloud Browser
 
-`integrations.ts` provides a session-based registry for future Gmail, Notion, Slack, MCP or Cloud Browser connectors. A connector's `open(context)` must validate the authenticated user's account/scopes, return its tools, and supply cleanup. A trusted `enabledIntegrations(context)` server policy supplies IDs. No connector is registered or enabled by default.
+`integrations.ts` provides a session-based registry for future Gmail, Notion, Slack, MCP or Cloud Browser connectors. A connector's `open(context)` must validate the authenticated user's account/scopes, return its tools, and supply cleanup. A trusted `enabledIntegrations(context)` server policy supplies IDs. No external account connector is registered or enabled by default; basic tools are added separately by the runner.
 
 Tools are marked read or write. Write function tools are forced to require SDK approval; unsupported write tool types are rejected. The runner reports `APPROVAL_REQUIRED` without executing the action until an approval/resume UI and authorization checks are implemented. Never automatically resume approval interruptions. Integration sessions close on completion/error. Future browser sessions should be owned by the user/run, isolate credentials and close resources through the same lifecycle.
 
@@ -38,7 +48,7 @@ The browser preview and schedule history remain labeled samples. File processing
 
 ## Verification
 
-- `npm run test:runtime`: deterministic SDK execution, native Responses transport fixture, stream decoding, instructions/history, provider ownership, configuration, cancellation/errors and write-tool approval. No paid model calls.
+- `npm run test:runtime`: deterministic SDK execution, native Responses/search fixtures, stream decoding, arithmetic/timezones, default tool execution/limits, source extraction, instructions/history, provider ownership, cancellation/errors and write-tool approval. No paid model calls.
 - `npm run test:agents`: fixture-auth/real-Postgres API, provider migration/persistence, ownership, input validation, setup failures, configuration and rendered-page checks. See `AUTH_SETUP.md` for fixture commands. Test records are cleaned up.
 - `npx tsc --noEmit` and `npm run build -- --webpack`: type and production compilation checks.
 

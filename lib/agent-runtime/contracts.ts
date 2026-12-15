@@ -1,9 +1,11 @@
 // Shared, credential-free wire contract. Never import server runtime modules into the client.
 export type ChatTurn = { role: "user" | "assistant"; content: string };
+export type ChatSource = { url: string; title: string };
 export type AgentChatInput = { messages: ChatTurn[]; responseStyle: "concise" | "detailed" };
 export type AgentRuntimeStatus = { available: boolean; provider: string; model?: string; message: string; tools: string[] };
 export type ChatStreamEvent =
-  | { type: "metadata"; provider: string; model: string }
+  | { type: "metadata"; provider: string; model: string; tools?: string[] }
+  | { type: "sources"; sources: ChatSource[] }
   | { type: "text"; delta: string }
   | { type: "done" }
   | { type: "error"; code: string; message: string };

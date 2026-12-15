@@ -8,6 +8,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { agentProviders, type AgentProvider } from "@/lib/agent-options";
 import type { AgentRuntimeStatus } from "./contracts";
 import { AgentRuntimeError } from "./errors";
+import { defaultToolNames } from "./default-tool-options";
 
 export type ModelCapabilities = { tools: boolean; reasoning: boolean };
 type ConnectionBase = { ownerId: string; provider: AgentProvider; modelId: string; capabilities: ModelCapabilities };
@@ -28,7 +29,7 @@ export function trustedEndpoint(value: string | undefined) {
 }
 export function configuredPlatformStatus(): AgentRuntimeStatus {
   const available = Boolean(process.env.OPENAI_API_KEY);
-  return { available, provider: "OpenAI", model: process.env.OPENAI_AGENT_MODEL || "gpt-5.6-luna", message: available ? "Platform model configured" : "The platform AI model has not been configured by the administrator yet.", tools: [] };
+  return { available, provider: "OpenAI", model: process.env.OPENAI_AGENT_MODEL || "gpt-5.6-luna", message: available ? "Platform model configured" : "The platform AI model has not been configured by the administrator yet.", tools: available ? defaultToolNames(process.env.OPENAI_WEB_SEARCH_ENABLED !== "false") : [] };
 }
 export function providerStatus(provider: AgentProvider): AgentRuntimeStatus {
   if (provider === "platform-openai") return configuredPlatformStatus();
