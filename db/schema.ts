@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   serial,
@@ -70,3 +71,22 @@ export const aiAgents = pgTable("ai_agents", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [unique("ai_agents_owner_request_unique").on(table.ownerId, table.requestId)]);
 export type AIAgent = typeof aiAgents.$inferSelect;
+
+export const browserProfiles = pgTable("browser_profiles", {
+  ownerId: text("owner_id").primaryKey().references(() => userProfiles.id, { onDelete: "cascade" }),
+  projectId: text("project_id").notNull(),
+  contextId: text("context_id"),
+  leaseId: uuid("lease_id"),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+  availableAfter: timestamp("available_after", { withTimezone: true }).notNull().defaultNow(),
+});
+export const browserApprovals = pgTable("browser_approvals", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ownerId: text("owner_id").notNull().references(() => userProfiles.id, { onDelete: "cascade" }),
+  agentId: uuid("agent_id").notNull().references(() => aiAgents.id, { onDelete: "cascade" }),
+  leaseId: uuid("lease_id").notNull(),
+  description: text("description").notNull(),
+  url: text("url").notNull(),
+  decision: text("decision").notNull().default("pending"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull().default(sql`now() + interval '2 minutes'`),
+});

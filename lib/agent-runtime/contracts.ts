@@ -1,18 +1,23 @@
 // Shared, credential-free wire contract. Never import server runtime modules into the client.
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type ChatSource = { url: string; title: string };
-export type AgentChatInput = { messages: ChatTurn[]; responseStyle: "concise" | "detailed" };
-export type AgentRuntimeStatus = { available: boolean; provider: string; model?: string; message: string; tools: string[] };
+export type BrowserState = { status: "idle" | "starting" | "active" | "stopped" | "error"; message: string; liveUrl?: string; url?: string };
+export type BrowserApproval = { id: string; description: string; url: string; expiresAt: string };
+export type AgentChatInput = { messages: ChatTurn[]; responseStyle: "concise" | "detailed"; browserPreferred?: boolean };
+export type AgentRuntimeStatus = { available: boolean; provider: string; model?: string; message: string; tools: string[]; browserAvailable?: boolean };
 export type ChatStreamEvent =
   | { type: "metadata"; provider: string; model: string; tools?: string[] }
   | { type: "sources"; sources: ChatSource[] }
+  | { type: "browser"; browser: BrowserState }
+  | { type: "browser_approval"; approval: BrowserApproval }
   | { type: "text"; delta: string }
   | { type: "done" }
   | { type: "error"; code: string; message: string };
 export function parseChatInput(value: unknown): AgentChatInput | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const body = value as Record<string, unknown>;
-  if (Object.keys(body).some(key => !["messages", "responseStyle"].includes(key))) return null;
+  if (Object.keys(body).some(key => !["messages", "responseStyle", "browserPreferred"].includes(key))) return null;
+  if (body.browserPreferred !== undefined && typeof body.browserPreferred !== "boolean") return null;
   if (!Array.isArray(body.messages) || !body.messages.length || body.messages.length > 40) return null;
   const messages: ChatTurn[] = []; let characters = 0;
   for (const [index, item] of body.messages.entries()) {
@@ -25,7 +30,7 @@ export function parseChatInput(value: unknown): AgentChatInput | null {
   }
   if (messages.at(-1)?.role !== "user") return null;
   if (body.responseStyle !== undefined && body.responseStyle !== "concise" && body.responseStyle !== "detailed") return null;
-  return { messages, responseStyle: body.responseStyle === "detailed" ? "detailed" : "concise" };
+  return { messages, responseStyle: body.responseStyle === "detailed" ? "detailed" : "concise", ...(body.browserPreferred ? { browserPreferred: true } : {}) };
 }
 export async function consumeChatStream(response: Response, onEvent: (event: ChatStreamEvent) => void) {
   if (!response.body) throw new Error("The server returned an empty response.");

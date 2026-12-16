@@ -5,8 +5,9 @@ import { parseChatInput, type ChatStreamEvent } from "@/lib/agent-runtime/contra
 import { AgentRuntimeError, publicRuntimeError } from "@/lib/agent-runtime/errors";
 import { providerStatus } from "@/lib/agent-runtime/providers";
 import { prepareAgentRun } from "@/lib/agent-runtime/runner";
+import { browserConfigured, BROWSER_RUN_MS } from "@/lib/agent-runtime/browser/config";
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 const active = new Map<string, number>();
 function json(body: unknown, status = 200) { return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } }); }
 async function ownedAgent(params: Promise<{ agentId: string }>) {
@@ -34,9 +35,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     let released = false;
     release = () => { if (released) return; released = true; const remaining = (active.get(userId) ?? 1) - 1; if (remaining > 0) active.set(userId, remaining); else active.delete(userId); };
     const controller = new AbortController();
-    const signal = AbortSignal.any([request.signal, controller.signal, AbortSignal.timeout(90_000)]);
+    const signal = AbortSignal.any([request.signal, controller.signal, AbortSignal.timeout(browserConfigured() ? BROWSER_RUN_MS : 90_000)]);
     let emitSources: ((event: ChatStreamEvent) => void) | undefined;
-    const prepared = await prepareAgentRun(userId, agent, input, signal, { onSources: sources => emitSources?.({ type: "sources", sources }) });
+    const prepared = await prepareAgentRun(userId, agent, input, signal, { onSources: sources => emitSources?.({ type: "sources", sources }), onBrowser: browser => emitSources?.({ type: "browser", browser }), onBrowserApproval: approval => emitSources?.({ type: "browser_approval", approval }) });
     const encoder = new TextEncoder(); let disconnected = false;
     const body = new ReadableStream<Uint8Array>({
       async start(stream) {
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         try {
           emit({ type: "metadata", provider: prepared.provider, model: prepared.model, tools: prepared.tools });
           for await (const delta of prepared.text()) emit({ type: "text", delta });
-          signal.throwIfAborted(); emit({ type: "done" });
+          signal.throwIfAborted(); await prepared.close(); emit({ type: "done" });
         } catch (error) {
           if (!request.signal.aborted && !disconnected) {
             const safe = signal.aborted ? new AgentRuntimeError("RUN_TIMEOUT", "The reply was stopped or timed out. Please try again.") : publicRuntimeError(error);

@@ -650,6 +650,23 @@ a:focus-visible, button:focus-visible { outline: 3px solid #8097ff; outline-offs
 .ac-message-sources a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-message-sources a:focus-visible { outline: 2px solid #3455e9; outline-offset: 2px; }
 .ac-message-text a { color: #3455b9; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.ac-browser-idle { min-height: 175px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 25px 18px; border: 1px solid #e2e9f7; border-radius: 12px; background: linear-gradient(140deg, #f4f7ff, #fbfcff); color: #5572bc; text-align: center; }
+.ac-browser-idle strong { color: #31415d; font-size: .8rem; }
+.ac-browser-idle p { max-width: 270px; margin: 0; color: #76849a; font-size: .75rem; line-height: 1.7; }
+.ac-live-browser { width: 100%; height: 235px; border: 1px solid #e2e9f7; border-radius: 10px; background: white; }
+.ac-cloud-browser.expanded .ac-live-browser { height: min(65vh, 700px); min-height: 300px; }
+.ac-browser-live-status { display: flex; align-items: center; gap: 6px; margin-top: 10px; color: #71819b; font-size: .71rem; }
+.ac-browser-live-status > span { width: 6px; height: 6px; border-radius: 50%; background: #b6c2d5; flex-shrink: 0; }
+.ac-browser-live-status > span.active { background: #32ad87; }
+.ac-browser-current-url { margin: 6px 0 0; font-size: .68rem; color: #8a97ab; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-expand-browser:disabled { opacity: .5; cursor: not-allowed; }
+.ac-browser-approval { margin-bottom: 12px; padding: 15px 17px; border: 1px solid #d9e4ff; border-radius: 12px; background: #f7f9ff; color: #334561; font-size: .8rem; }
+.ac-browser-approval > p { color: #73839b; font-size: .72rem; overflow-wrap: anywhere; margin: 5px 0; }
+.ac-browser-approval pre { max-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.6; margin: 9px 0; }
+.ac-browser-approval > div { display: flex; justify-content: flex-end; gap: 8px; }
+.ac-browser-approval button { padding: 7px 12px; border: 1px solid #dce4f3; border-radius: 7px; background: white; font-size: .75rem; cursor: pointer; }
+.ac-browser-approval button:last-child { border-color: #3455e9; background: #3455e9; color: white; }
+.ac-browser-approval button:disabled { opacity: .5; cursor: wait; }
 .ac-composer-divider { width: 1px; height: 15px; background: #e9edf6; }
 .ac-style-select { position: relative; display: inline-flex; align-items: center; }
 .ac-style-select > select { appearance: none; border: 0; background: transparent; padding: 5px 20px 5px 5px; font-size: .75rem; color: #687a96; cursor: pointer; max-width: 90px; }
