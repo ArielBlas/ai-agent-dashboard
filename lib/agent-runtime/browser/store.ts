@@ -9,7 +9,8 @@ export const browserStore: BrowserStore = {
   async acquire(userId, projectId) {
     const leaseId = randomUUID();
     await db.execute(sql`INSERT INTO browser_profiles(owner_id, project_id) VALUES (${userId}, ${projectId}) ON CONFLICT DO NOTHING`);
-    const rows = await db.execute(sql`UPDATE browser_profiles SET lease_id=${leaseId}, lease_expires_at=now()+interval '6 minutes' WHERE owner_id=${userId} AND project_id=${projectId} AND available_after <= now() AND (lease_id IS NULL OR lease_expires_at < now()) RETURNING context_id`);
+    await db.execute(sql`DELETE FROM browser_approvals WHERE owner_id=${userId} AND expires_at<now()`);
+    const rows = await db.execute(sql`UPDATE browser_profiles SET lease_id=${leaseId}, lease_expires_at=now()+interval '8 minutes' WHERE owner_id=${userId} AND project_id=${projectId} AND available_after <= now() AND (lease_id IS NULL OR lease_expires_at < now()) RETURNING context_id`);
     if (!rows.length) throw new AgentRuntimeError("BROWSER_BUSY", "Your browser is busy or saving its login state. Please try again shortly.", 409);
     return { id: leaseId, contextId: rows[0].context_id as string | null };
   },
@@ -24,7 +25,7 @@ export const browserStore: BrowserStore = {
   },
   async requestApproval(userId, agentId, leaseId, description, url) {
     const id = randomUUID();
-    const rows = await db.execute(sql`INSERT INTO browser_approvals(id,owner_id,agent_id,lease_id,description,url) SELECT ${id},${userId},${agentId}::uuid,${leaseId}::uuid,${description},${url} FROM browser_profiles WHERE owner_id=${userId} AND lease_id=${leaseId}::uuid AND lease_expires_at>now() RETURNING expires_at`);
+    const rows = await db.execute(sql`INSERT INTO browser_approvals(id,owner_id,agent_id,lease_id,description,url) SELECT ${id},${userId},${agentId}::uuid,${leaseId}::uuid,${description},${url} FROM browser_profiles p JOIN ai_agents a ON a.id=${agentId}::uuid AND a.owner_id=p.owner_id WHERE p.owner_id=${userId} AND p.lease_id=${leaseId}::uuid AND p.lease_expires_at>now() RETURNING expires_at`);
     if (!rows.length) throw new AgentRuntimeError("BROWSER_LEASE_LOST", "The browser session has ended.", 409);
     return { id, description, url, expiresAt: new Date(rows[0].expires_at as string).toISOString() } satisfies BrowserApproval;
   },

@@ -17,7 +17,8 @@
     "db:migrate:agents": "node scripts/migrate-agents.mjs",
     "test:agents": "node scripts/agent-smoke.mjs",
     "db:migrate:runtime": "node scripts/migrate-agent-runtime.mjs",
-    "test:runtime": "node --conditions=react-server --import tsx --test tests/agent-runtime.test.ts"
+    "test:runtime": "node --conditions=react-server --import tsx --test tests/agent-runtime.test.ts tests/browser-runtime.test.ts",
+    "test:browser:db": "node --conditions=react-server --import tsx scripts/browser-store-smoke.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.120",

@@ -18,4 +18,4 @@ export interface BrowserStore {
   decision(userId: string, approvalId: string): Promise<"pending" | "approved" | "denied">;
 }
 export type BrowserFactory = (contextId: string | null, saveContext: (id: string) => Promise<void>, signal: AbortSignal, onState: (state: BrowserState) => void) => Promise<BrowserDriver>;
-export type BrowserDependencies = { store: BrowserStore; factory: BrowserFactory; projectId: string; onState?: (state: BrowserState) => void; onApproval?: (approval: BrowserApproval) => void; pollMs?: number };
+export type BrowserDependencies = { store: BrowserStore; factory: BrowserFactory; projectId: string; onState?: (state: BrowserState) => void; onApproval?: (approval: BrowserApproval) => void; pollMs?: number; validateUrl?: (url: string) => Promise<string> };

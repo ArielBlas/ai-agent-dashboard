@@ -80,7 +80,7 @@ try {
   const chat = await request(`/dashboard/agents/${saved.id}`, { cookie: a.cookie });
   assert.equal(chat.status, 200);
   const chatHtml = await chat.text();
-  for (const expected of ["Luna test agent", "Ask before making assumptions.", "Cloud browser", "Schedule history", "View larger preview", "Send prompt", "Setup required", "claude"]) assert.ok(chatHtml.includes(expected), `Chat is missing ${expected}`);
+  for (const expected of ["Luna test agent", "Ask before making assumptions.", "Cloud browser", "Schedule history", "Open larger view", "Send prompt", "Setup required", "claude"]) assert.ok(chatHtml.includes(expected), `Chat is missing ${expected}`);
   assert.ok(!chatHtml.includes("Preview conversation"), "Saved agents must not receive demo replies");
   const chatPath = `/api/agents/${saved.id}/chat`;
   const prompt = { messages: [{ role: "user", content: "Hello" }] };
@@ -95,6 +95,18 @@ try {
   assert.equal((await status.json()).available, false);
   const unavailable = await request(chatPath, { cookie: a.cookie, body: prompt });
   assert.equal(unavailable.status, 409); assert.equal((await unavailable.json()).code, "PROVIDER_NOT_CONNECTED");
+  const leaseId = randomUUID(); const approvalId = randomUUID();
+  await sql`insert into browser_profiles(owner_id,project_id,lease_id,lease_expires_at) values (${a.id},'agent-api-fixture',${leaseId},now()+interval '2 minutes')`;
+  await sql`insert into browser_approvals(id,owner_id,agent_id,lease_id,description,url) values (${approvalId},${a.id},${saved.id},${leaseId},'Test browser click','https://example.com/')`;
+  const approvalPath = `/api/agents/${saved.id}/browser/approvals/${approvalId}`;
+  assert.equal((await request(approvalPath,{body:{decision:"approved"}})).status,401);
+  assert.equal((await request(approvalPath,{cookie:a.cookie,body:{decision:"approved"},requestOrigin:"https://other.example"})).status,403);
+  assert.equal((await request(approvalPath,{cookie:b.cookie,body:{decision:"approved"}})).status,404);
+  assert.equal((await request(approvalPath,{cookie:a.cookie,body:{decision:"yes"}})).status,400);
+  assert.equal((await request(`/api/agents/${otherAgent.id}/browser/approvals/${approvalId}`,{cookie:a.cookie,body:{decision:"approved"}})).status,404);
+  assert.equal((await request(approvalPath,{cookie:a.cookie,body:{decision:"approved"}})).status,200);
+  assert.equal((await request(approvalPath,{cookie:a.cookie,body:{decision:"approved"}})).status,404);
+  assert.equal((await sql`select decision from browser_approvals where id=${approvalId}`)[0].decision,"approved");
   assert.equal((await request(`/dashboard/agents/${saved.id}`, { cookie: b.cookie })).status, 404);
   assert.equal((await request(`/dashboard/agents/${randomUUID()}`, { cookie: a.cookie })).status, 404);
   assert.equal((await request(`/dashboard/agents/${saved.id}`)).headers.get("location"), "/sign-in");
@@ -132,6 +144,7 @@ try {
   assert.equal((await sql`select instructions from ai_agents where id = ${saved.id}`)[0].instructions, "");
   assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 8);
   console.log("PASS: agent edits, trimmed/persisted name/avatar/instructions, cleared instructions, validation, immutable fields, cross-owner protection and updated sidebar/chat rendering.");
+  console.log("PASS: authenticated browser approval API, owner/agent isolation, CSRF, validation and replay rejection.");
   console.log("PASS: chat route ownership, direct links, saved configuration, fallback demo content, composer and right-panel rendering.");
   console.log("PASS: validation, CSRF/auth guards, dashboard requirement, all provider preferences, avatar/color/instructions persistence, owner isolation, idempotent concurrent creation and sidebar persistence on reload.");
 } finally {
