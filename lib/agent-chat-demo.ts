@@ -7,7 +7,7 @@ export const demoChatAgent: AgentDetails = {
   createdAt: "2026-12-11T00:00:00.000Z",
 };
 export const sampleInstructions = "You’re a helpful, curious teammate. Keep answers clear and practical, turn big ideas into small next steps, and ask before making assumptions.";
-export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; attachments?: string[]; sources?: import("./agent-runtime/contracts").ChatSource[]; status?: "streaming" | "complete" | "interrupted" | "error" };
+export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; attachments?: string[]; appCards?: import("./apps/contracts").AppCard[]; sources?: import("./agent-runtime/contracts").ChatSource[]; status?: "streaming" | "complete" | "interrupted" | "error" };
 export function initialDemoMessages(name: string): ChatMessage[] {
   return [
     { id: "demo-welcome", role: "assistant", text: `Hi, I’m ${name}. A little clarity goes a long way. What would you like to work on?` },

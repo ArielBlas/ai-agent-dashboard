@@ -36,6 +36,14 @@ try {
   assert.equal((await request("/api/agents", { cookie: a.cookie, body: valid })).status, 409);
   assert.equal((await request("/dashboard/agents/demo", { cookie: a.cookie })).headers.get("location"), "/create-dashboard");
   await dashboard(a); await dashboard(b);
+  assert.equal((await request("/api/apps")).status,401);
+  assert.equal((await request("/dashboard/apps")).headers.get("location"),"/sign-in");
+  assert.equal((await request("/api/apps/gmail/connect",{body:{}})).status,401);
+  assert.equal((await request("/api/apps/gmail/connect",{cookie:a.cookie,body:{},requestOrigin:"https://other.example"})).status,403);
+  assert.equal((await request("/api/apps/unknown/connect",{cookie:a.cookie,body:{}})).status,404);
+  assert.equal((await request("/api/apps/verify",{cookie:a.cookie,body:{state:"bad"}})).status,400);
+  const appsResponse=await request("/api/apps",{cookie:a.cookie});assert.equal(appsResponse.status,200);const appData=await appsResponse.json();assert.equal(appData.connections.length,20);assert.equal(appData.connections.filter(item=>item.status==="connected").length,0);
+  const appsHtml=await (await request("/dashboard/apps",{cookie:a.cookie})).text();assert.match(appsHtml,/Bring your apps together/);assert.equal((appsHtml.match(/class="apps-card"/g)||[]).length,20);assert.match(appsHtml,/Google Calendar/);assert.match(appsHtml,/Salesforce/);
   assert.equal((await request("/api/agents", { cookie: a.cookie, body: valid, requestOrigin: "https://other.example" })).status, 403);
   for (const invalid of [{ name: " " }, { name: "x".repeat(61) }, { avatar: "unknown" }, { color: "red" }, { provider: "unknown" }, { instructions: "x".repeat(4001) }, { instructions: 123 }, { requestId: "bad" }]) {
     assert.equal((await request("/api/agents", { cookie: a.cookie, body: { ...valid, ...invalid } })).status, 400);
@@ -107,6 +115,15 @@ try {
   assert.equal((await request(approvalPath,{cookie:a.cookie,body:{decision:"approved"}})).status,200);
   assert.equal((await request(approvalPath,{cookie:a.cookie,body:{decision:"approved"}})).status,404);
   assert.equal((await sql`select decision from browser_approvals where id=${approvalId}`)[0].decision,"approved");
+  const appRunId=randomUUID();const appApprovalId=randomUUID();
+  await sql`insert into app_agent_runs(id,owner_id,agent_id) values (${appRunId},${a.id},${saved.id})`;
+  await sql`insert into app_action_approvals(id,run_id,app_id,tool_name,payload_hash) values (${appApprovalId},${appRunId},'gmail','Test app write','fixture-hash')`;
+  const appApprovalPath=`/api/agents/${saved.id}/apps/approvals/${appApprovalId}`;
+  assert.equal((await request(appApprovalPath,{body:{decision:"approved"}})).status,401);
+  assert.equal((await request(appApprovalPath,{cookie:b.cookie,body:{decision:"approved"}})).status,404);
+  assert.equal((await request(appApprovalPath,{cookie:a.cookie,body:{decision:"approved"},requestOrigin:"https://other.example"})).status,403);
+  assert.equal((await request(appApprovalPath,{cookie:a.cookie,body:{decision:"approved"}})).status,200);
+  assert.equal((await request(appApprovalPath,{cookie:a.cookie,body:{decision:"approved"}})).status,404);
   assert.equal((await request(`/dashboard/agents/${saved.id}`, { cookie: b.cookie })).status, 404);
   assert.equal((await request(`/dashboard/agents/${randomUUID()}`, { cookie: a.cookie })).status, 404);
   assert.equal((await request(`/dashboard/agents/${saved.id}`)).headers.get("location"), "/sign-in");
@@ -145,6 +162,7 @@ try {
   assert.equal((await sql`select count(*)::int as n from ai_agents where owner_id = ${a.id}`)[0].n, 8);
   console.log("PASS: agent edits, trimmed/persisted name/avatar/instructions, cleared instructions, validation, immutable fields, cross-owner protection and updated sidebar/chat rendering.");
   console.log("PASS: authenticated browser approval API, owner/agent isolation, CSRF, validation and replay rejection.");
+  console.log("PASS: 20-app page/status rendering, connection auth/CSRF/validation, and scoped app action approvals.");
   console.log("PASS: chat route ownership, direct links, saved configuration, fallback demo content, composer and right-panel rendering.");
   console.log("PASS: validation, CSRF/auth guards, dashboard requirement, all provider preferences, avatar/color/instructions persistence, owner isolation, idempotent concurrent creation and sidebar persistence on reload.");
 } finally {

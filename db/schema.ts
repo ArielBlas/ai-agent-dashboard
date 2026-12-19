@@ -7,6 +7,7 @@ import {
   boolean,
   uuid,
   unique,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -89,4 +90,18 @@ export const browserApprovals = pgTable("browser_approvals", {
   url: text("url").notNull(),
   decision: text("decision").notNull().default("pending"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull().default(sql`now() + interval '2 minutes'`),
+});
+
+export const appConnections = pgTable("app_connections", {
+  ownerId:text("owner_id").notNull().references(()=>userProfiles.id,{onDelete:"cascade"}),
+  appId:text("app_id").notNull(),accountId:text("account_id").notNull(),verifiedAt:timestamp("verified_at",{withTimezone:true}).notNull().defaultNow(),
+},table=>[primaryKey({columns:[table.ownerId,table.appId]})]);
+export const appConnectionAttempts = pgTable("app_connection_attempts", {
+  stateHash:text("state_hash").primaryKey(),ownerId:text("owner_id").notNull().references(()=>userProfiles.id,{onDelete:"cascade"}),appId:text("app_id").notNull(),accountId:text("account_id").notNull(),sessionId:text("session_id").notNull(),expiresAt:timestamp("expires_at",{withTimezone:true}).notNull().default(sql`now()+interval '15 minutes'`),
+});
+export const appAgentRuns = pgTable("app_agent_runs", {
+  id:uuid("id").primaryKey(),ownerId:text("owner_id").notNull().references(()=>userProfiles.id,{onDelete:"cascade"}),agentId:uuid("agent_id").notNull().references(()=>aiAgents.id,{onDelete:"cascade"}),expiresAt:timestamp("expires_at",{withTimezone:true}).notNull().default(sql`now()+interval '5 minutes'`),
+});
+export const appActionApprovals = pgTable("app_action_approvals", {
+  id:uuid("id").defaultRandom().primaryKey(),runId:uuid("run_id").notNull().references(()=>appAgentRuns.id,{onDelete:"cascade"}),appId:text("app_id").notNull(),toolName:text("tool_name").notNull(),payloadHash:text("payload_hash").notNull(),decision:text("decision").notNull().default("pending"),expiresAt:timestamp("expires_at",{withTimezone:true}).notNull().default(sql`now()+interval '2 minutes'`),
 });

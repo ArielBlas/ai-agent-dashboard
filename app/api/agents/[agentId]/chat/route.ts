@@ -5,7 +5,7 @@ import { parseChatInput, type ChatStreamEvent } from "@/lib/agent-runtime/contra
 import { AgentRuntimeError, publicRuntimeError } from "@/lib/agent-runtime/errors";
 import { providerStatus } from "@/lib/agent-runtime/providers";
 import { prepareAgentRun } from "@/lib/agent-runtime/runner";
-import { browserConfigured, BROWSER_RUN_MS } from "@/lib/agent-runtime/browser/config";
+import { BROWSER_RUN_MS } from "@/lib/agent-runtime/browser/config";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 const active = new Map<string, number>();
@@ -35,9 +35,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     let released = false;
     release = () => { if (released) return; released = true; const remaining = (active.get(userId) ?? 1) - 1; if (remaining > 0) active.set(userId, remaining); else active.delete(userId); };
     const controller = new AbortController();
-    const signal = AbortSignal.any([request.signal, controller.signal, AbortSignal.timeout(browserConfigured() ? BROWSER_RUN_MS : 90_000)]);
+    const signal = AbortSignal.any([request.signal, controller.signal, AbortSignal.timeout(BROWSER_RUN_MS)]);
     let emitSources: ((event: ChatStreamEvent) => void) | undefined;
-    const prepared = await prepareAgentRun(userId, agent, input, signal, { onSources: sources => emitSources?.({ type: "sources", sources }), onBrowser: browser => emitSources?.({ type: "browser", browser }), onBrowserApproval: approval => emitSources?.({ type: "browser_approval", approval }) });
+    const prepared = await prepareAgentRun(userId, agent, input, signal, { onSources: sources => emitSources?.({ type: "sources", sources }), onBrowser: browser => emitSources?.({ type: "browser", browser }), onBrowserApproval: approval => emitSources?.({ type: "browser_approval", approval }),onAppCard:card=>emitSources?.({type:"app_card",card}),onAppApproval:approval=>emitSources?.({type:"app_approval",approval}) });
     const encoder = new TextEncoder(); let disconnected = false;
     const body = new ReadableStream<Uint8Array>({
       async start(stream) {

@@ -1,5 +1,6 @@
 // Shared, credential-free wire contract. Never import server runtime modules into the client.
 export type ChatTurn = { role: "user" | "assistant"; content: string };
+import type { AppCard,AppApproval } from "@/lib/apps/contracts";
 export type ChatSource = { url: string; title: string };
 export type BrowserState = { status: "idle" | "starting" | "active" | "stopped" | "error"; message: string; liveUrl?: string; url?: string };
 export type BrowserApproval = { id: string; description: string; url: string; expiresAt: string };
@@ -10,6 +11,8 @@ export type ChatStreamEvent =
   | { type: "sources"; sources: ChatSource[] }
   | { type: "browser"; browser: BrowserState }
   | { type: "browser_approval"; approval: BrowserApproval }
+  | { type: "app_card"; card: AppCard }
+  | { type: "app_approval"; approval: AppApproval }
   | { type: "text"; delta: string }
   | { type: "done" }
   | { type: "error"; code: string; message: string };

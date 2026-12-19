@@ -13,7 +13,7 @@ import type { AgentDetails } from "../lib/agent-options";
 const agent: AgentDetails = { id: "agent-a", name: "Luna", avatar: "mochi", color: "#3455e9", provider: "claude", connectionType: "subscription", instructions: "Use Spanish when helpful.", createdAt: new Date(0).toISOString() };
 const input = { messages: [{ role: "user" as const, content: "Hello" }], responseStyle: "concise" as const };
 function connection(model: ScriptedModel): UserModelConnection { return { ownerId: "user-a", provider: "claude", modelId: "test-model", transport: "sdk-model", model, capabilities: { tools: true, reasoning: false } }; }
-function dependencies(model: ScriptedModel) { return { connections: { resolve: async () => connection(model) } }; }
+function dependencies(model: ScriptedModel) { return { apps:null, connections: { resolve: async () => connection(model) } }; }
 async function collect(run: Awaited<ReturnType<typeof prepareAgentRun>>) {
   try { let text = ""; for await (const delta of run.text()) text += delta; return text; }
   finally { await run.close(); }

@@ -41,6 +41,6 @@ export class AgentIntegrationRegistry {
     } catch (error) { await close(); throw error; }
   }
 }
-// Gmail/Notion/Slack/MCP and Cloud Browser connectors can register here later.
+// Custom connectors can register here; Composio apps and Browserbase use separate scoped session managers.
 // No connectors are enabled until a trusted server-side policy supplies their IDs.
 export const agentIntegrations = new AgentIntegrationRegistry();

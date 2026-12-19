@@ -1,6 +1,6 @@
 # Project map
 
-Last verified: 2026-12-16. Read this index first; open only the source needed for the current task.
+Last verified: 2026-12-18. Read this index first; open only the source needed for the current task.
 
 ## Overview
 
@@ -13,12 +13,13 @@ Last verified: 2026-12-16. Read this index first; open only the source needed fo
 ├── AGENTS.md                       Agent workflow and token-saving rules
 ├── agent.md                        Pointer to canonical instructions
 ├── PROJECT_MAP.md                  This index and project memory
-├── AUTH_SETUP.md / AGENT_RUNTIME.md / BROWSER_SETUP.md  Auth, model/tools and browser setup/architecture
+├── AUTH_SETUP.md / AGENT_RUNTIME.md / BROWSER_SETUP.md / APPS_SETUP.md  Auth, model/tools and browser setup/architecture
 ├── app/
 │   ├── page.tsx                    Redirect to dashboard or sign-in based on session
 │   ├── sign-in/page.tsx            Email/password and Google/GitHub sign-in
 │   ├── sign-up/page.tsx            Email/password and Google/GitHub sign-up
 │   ├── dashboard/agents/[agentId]/page.tsx  Owner-guarded agent chat route; demo URL supported
+│   ├── dashboard/apps/page.tsx / apps/callback/page.tsx  Guarded app catalog and verified OAuth callback
 │   ├── dashboard/page.tsx          Auth/owner guard; passes minimal user/dashboard props to client shell
 │   ├── create-dashboard/page.tsx   Guarded two-step first-dashboard setup
 │   ├── auth/callback/page.tsx      Clear OAuth fragment; exchange token for cookie
@@ -27,7 +28,8 @@ Last verified: 2026-12-16. Read this index first; open only the source needed fo
 │   ├── globals.css                 Tailwind imports, theme tokens, global styles
 │   ├── api/agents/[agentId]/route.ts  Owner-guarded PATCH for name/avatar/instructions
 │   ├── api/agents/[agentId]/chat/route.ts  Owner-guarded SDK setup GET and streaming POST
-│   ├── api/agents/[agentId]/browser/approvals/[approvalId]/route.ts  Owner/agent/lease-bound approval POST
+│   ├── api/agents/[agentId]/{browser,apps}/approvals/[approvalId]/route.ts  Scoped action approvals
+│   ├── api/apps/                   route.ts, [appId]/{connect,connection}/route.ts, verify/route.ts
 │   ├── api/agents/route.ts         Authenticated owner-scoped list/create, validation, retry safety
 │   ├── api/dashboards/route.ts     Authenticated, validated, retry-safe dashboard creation
 │   └── api/auth/[...better-auth]/route.ts  Cloudhike proxy and dashboard-aware auth redirects
@@ -43,6 +45,7 @@ Last verified: 2026-12-16. Read this index first; open only the source needed fo
 │   ├── create-dashboard-form.tsx   Name/icon/color step and template-card step
 │   ├── dashboard-icon.tsx          Shared safe icon-name rendering
 │   └── dashboard-workspace.tsx     Collapsible sidebar, picker, agents, account/notification UI, empty canvas
+├── components/apps/              app-activity-card, app-icon, apps-page, connection-callback (.tsx); use-app-connections.ts
 ├── components/auth/
 │   ├── auth-form.tsx               Shared responsive sign-in/sign-up form
 │   └── sign-out-button.tsx         Revoke session and return to sign-in
@@ -51,7 +54,8 @@ Last verified: 2026-12-16. Read this index first; open only the source needed fo
 │   ├── use-mobile.ts               Responsive viewport hook
 │   └── use-highlighted-code.ts     Client syntax-highlighting hook
 ├── lib/
-│   ├── agent-runtime/             basic-tools, default-tool-options, contracts, errors, instructions, integrations, providers, runner (.ts); see AGENT_RUNTIME.md
+│   ├── apps/                     catalog, contracts, http, provider, result, service, store (.ts); Composio/OAuth/MCP
+│   ├── agent-runtime/             app-tools, basic-tools, default-tool-options, contracts, errors, instructions, integrations, providers, runner (.ts); see AGENT_RUNTIME.md
 │   │   └── browser/              config, contracts, driver, login-state, store, tools, url-policy (.ts)
 │   ├── agent-chat-demo.ts          Clearly labeled sample agent/messages/instructions/schedule data
 │   ├── agent-options.ts            Shared avatar/color/provider choices, validation and DTO types
@@ -67,17 +71,17 @@ Last verified: 2026-12-16. Read this index first; open only the source needed fo
 │   ├── index.ts                    PostgreSQL client, Drizzle instance, schema exports
 │   ├── schema.ts                   Users/profiles, dashboards, agents and browser profiles/approvals
 │   └── migrations/                 0001_user_profiles.sql, 0002_dashboards.sql, 0003_ai_agents.sql,
-│                                  0004_agent_model_providers.sql, 0005_browser_profiles.sql
+│                                  0004_agent_model_providers.sql, 0005_browser_profiles.sql, 0006_app_connections.sql
 ├── scripts/
 │   ├── migrate-profiles.mjs        Apply profile migration using direct DB URL if set
 │   ├── auth-smoke.mjs              Temporary account auth integration test and cleanup
 │   ├── migrate-agents.mjs / migrate-agent-runtime.mjs  Apply migrations through agents / runtime providers
-│   ├── agent-smoke.mjs / browser-store-smoke.ts  Agent/approval API checks; browser DB lease/context tests
+│   ├── agent-smoke.mjs / {browser-store,apps-store,apps-connect}-smoke.ts  App/agent API, DB and OAuth link checks
 │   ├── migrate-dashboards.mjs      Apply profile + dashboard migrations
 │   ├── dashboard-smoke.mjs         Onboarding, persistence, isolation, retry and redirect checks
 │   └── auth-test-server.mjs        Loopback-only auth fixture for verified-email test environments
-├── tests/{agent-runtime,browser-runtime}.test.ts  SDK/tools/browser lifecycle and authorization checks
-├── package.json                   Dependencies/scripts; package-lock.json is the generated npm lock
+├── tests/{agent-runtime,browser-runtime,app-tools}.test.ts  SDK/tools/browser lifecycle and authorization checks
+├── package.json / .nvmrc           Dependencies/scripts, Node >=22.22.3; package-lock.json is the npm lock
 ├── components.json                shadcn base-nova configuration and aliases
 ├── drizzle.config.ts              PostgreSQL schema/config; migration output: drizzle/
 ├── next.config.ts                 Next.js configuration
@@ -113,10 +117,7 @@ tooltip trace
 | Global theme and styling | `app/globals.css`, then relevant UI component |
 | Reusable controls | Specific file in `components/ui/`; `components.json` for generator settings |
 | Authentication | `AUTH_SETUP.md`, `lib/auth.ts`, `lib/auth-client.ts`, auth API route |
-| Auth screens | `components/auth/auth-form.tsx`, `app/sign-in/`, `app/sign-up/` |
-| Profile persistence | `lib/user-profile.ts`, `db/schema.ts`, `db/migrations/0001_user_profiles.sql` |
 | Database tables or queries | `db/schema.ts`, `db/index.ts`, `drizzle.config.ts` |
-| Code rendering | `lib/highlighter.tsx`, `hooks/use-highlighted-code.ts`, `components/ui/code-block.tsx` |
 
 ## Commands
 
@@ -126,8 +127,8 @@ tooltip trace
 - `npx tsc --noEmit`: TypeScript check using the installed compiler.
 - `npm run db:generate`: generate migrations; `npm run db:push`: apply schema directly; `npm run db:studio`: database browser. Run database operations only when needed for the authorized task.
 - `npm run db:migrate:profiles` / `npm run db:migrate:dashboards`: apply the profile or profile + dashboard prerequisites.
-- `npm run db:migrate:runtime`: apply all five migrations; applied to Cloudhike. `db:migrate:agents` applies the first three.
-- `npm run test:runtime`: deterministic SDK/tools/browser checks, no paid calls; `test:browser:db`: context/lease/approval DB checks.
+- `npm run db:migrate:runtime`: apply all six migrations; applied to Cloudhike. `db:migrate:agents` applies the first three.
+- `npm run test:runtime`: 37 SDK/app/browser tests; `test:browser:db` / `test:apps:db`: DB isolation; `test:apps:connect`: disposable OAuth link check.
 - `npm run test:agents`: DB-backed agent integration checks; supports the same auth-fixture overrides as dashboard tests.
 - `npm run test:dashboards`: database-backed onboarding tests; see `AUTH_SETUP.md` for local auth-fixture overrides when email verification is required. Cleans up its temporary records.
 - `npm run test:auth`: live integration test against localhost and Cloudhike; creates/deletes a temporary account/profile, checks auth, database persistence and provider start redirects. Requires a running app and configured credentials. Does not complete provider consent.
@@ -141,9 +142,9 @@ tooltip trace
 - Social OAuth starts currently fail Cloudhike’s localhost return-site allowlist check (HTTP 400). Email auth, database persistence and callback exchange passed live tests; TypeScript and webpack production build passed. See `AUTH_SETUP.md` for the remaining setup and verification limits.
 - `DATABASE_URL` is required for app profiles. Drizzle scripts load `.env.local` and prefer `DIRECT_URL` for migrations. The hot-reload-safe database pool has at most five connections.
 - First-dashboard onboarding: `/create-dashboard` saves name/icon/color/template to `dashboards` via `POST /api/dashboards`. Blank is default; other templates are placeholders. All login/callback and page guards choose setup or dashboard from an owner-scoped DB lookup. One initial dashboard per owner; concurrent retries return the existing record without updating it.
-- Runtime verification (2026-12-16): 27 SDK/browser tests, browser-store DB smoke, fixture-auth/real-Postgres agent/approval API tests, TypeScript and webpack build passed. Paid model/browser calls and interactive Live View login remain unverified; credentials are missing.
+- Runtime verification (2026-12-18): 37 SDK/app/browser tests, app/browser DB smoke and fixture-auth/real-Postgres agent/app/approval API tests, TypeScript and webpack build passed. Composio catalog, managed Gmail link and MCP listing passed; real provider consent/private app actions, paid model/browser calls and visual QA remain unverified.
 - Dashboard shell: saved dashboard initializes the picker; additional dashboard previews remain session-only. Agents are persisted per owner in `ai_agents`, loaded on page requests, and appended immediately from the creation API response without refresh. Sidebar collapses to an icon/avatar rail; mobile uses a focus-managed drawer. Dashboard content starts with the widgets empty state; agent links open owner-guarded chat URLs. Saved agents stream SDK text replies when configured; history stays in the view. Browser is live when configured; schedules remain samples. `/dashboard/agents/demo` previews a sample agent; timers/drafts reset when switching agents.
 - Agent creation/editing: name/avatar/color/provider/instructions at creation; PATCH supports owner-scoped name/avatar/instructions updates only. Inline config Save/Cancel retains failed drafts; successful saves update sidebar/header/config via shared client state. Demo-agent edits remain local. Explicit dividers separate configuration identity, instructions, browser and history. Eight SVG avatars recolor live. Built-in OpenAI uses a server credential; Claude/Codex/ChatGPT/Cursor/Kimi/Gemini/custom need authorized connections. Connection type is server-derived. Request UUIDs scoped to owner prevent duplicates on retries. Existing dashboard required before creation.
-- Runtime: server-only per-request Agents SDK runner, native OpenAI Responses (default `gpt-5.6-luna`, medium reasoning), Anthropic/Gemini/compatible/custom Model adapter boundaries. `OPENAI_API_KEY` is not configured. No user connection vault/OAuth flow yet; subscription choices grant no access. Calculator/Date & Time are automatic for tool-capable models; Web Search uses the platform OpenAI key with bounded requests and clickable source events. Browserbase/Stagehand tools are lazy, with owner-isolated persisted contexts, per-action approval, cleanup and 24-turn/four-minute bounds. Other external integrations stay disabled. Browserbase keys remain empty; live browser verification is pending. See `AGENT_RUNTIME.md` for limits and next steps.
+- Runtime: server-only per-request Agents SDK runner, native OpenAI Responses (default `gpt-5.6-luna`, medium reasoning), Anthropic/Gemini/compatible/custom Model adapter boundaries. `OPENAI_API_KEY` is not configured. No user connection vault/OAuth flow yet; subscription choices grant no access. Calculator/Date & Time are automatic for tool-capable models; Web Search uses the platform OpenAI key with bounded requests and clickable source events. Browserbase/Stagehand tools are lazy, with owner-isolated persisted contexts, per-action approval, cleanup and 24-turn/four-minute bounds. Composio supports 20 apps with owner-bound OAuth, remote verification, one-tool/account-pinned MCP sessions, structured chat cards and reviewed writes; Apps route is /dashboard/apps. COMPOSIO_API_KEY is configured. App runs allow 12 turns/16 operations within four minutes. Browserbase keys remain empty; live browser verification is pending. See `AGENT_RUNTIME.md` for limits and next steps.
 - Interface: self-hosted Manrope Variable (`@fontsource-variable/manrope` in root layout), cobalt blue accents, light canvas, responsive auth split layout and dashboard sidebar. Sidebar agent rows use 44px avatars and 16px semibold names, with ellipsis for long names; collapsed rails retain avatars only. Shared styles/tokens live in `app/globals.css`; auth includes an accessible password visibility toggle.
 - Installed Next.js updates JSX/dev types in `tsconfig.json` and appends its framework guidance to `AGENTS.md` during development. Better Auth remains installed from the scaffold but is no longer used by application auth.

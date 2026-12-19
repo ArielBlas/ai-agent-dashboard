@@ -39,7 +39,7 @@ function fixture() {
   return { browser, log, leases, setDecision: (value: typeof decision) => { decision=value; }, setUrl: (value: string) => { currentUrl=value; } };
 }
 async function prepare(model: ScriptedModel, browser: BrowserDependencies, userId="user-a", signal=new AbortController().signal) {
-  return prepareAgentRun(userId, agent, input, signal, { browser, search: null, connections: { resolve: async () => ({ ownerId:userId, provider:"claude", modelId:"test", transport:"sdk-model", model, capabilities:{ tools:true, reasoning:false } }) } });
+  return prepareAgentRun(userId, agent, input, signal, { apps:null,browser, search: null, connections: { resolve: async () => ({ ownerId:userId, provider:"claude", modelId:"test", transport:"sdk-model", model, capabilities:{ tools:true, reasoning:false } }) } });
 }
 async function collect(run: Awaited<ReturnType<typeof prepare>>) { try { let text=""; for await (const delta of run.text()) text+=delta; return text; } finally { await run.close(); } }
 function observedId(input: unknown): string | undefined {

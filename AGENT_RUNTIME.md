@@ -10,7 +10,7 @@ Add `OPENAI_API_KEY` to the deployment secrets or ignored `.env.local`, then res
 - `OPENAI_AGENT_REASONING`: medium reasoning by default; set `off` when the selected model does not support reasoning settings.
 - `OPENAI_BASE_URL`: optional administrator-controlled Responses-compatible endpoint. HTTPS required except loopback HTTP for testing.
 
-Apply `npm run db:migrate:runtime` for all five migrations, including provider choices and browser contexts/approvals. The migration preserves existing records. Select **Built-in agent · OpenAI** when creating an agent. Without a key, the app shows a setup message and does not send a model request. No production model credential was available during implementation; paid live-model execution has not been verified.
+Apply `npm run db:migrate:runtime` for all six migrations, including provider choices, browser contexts and app connections/approvals. The migration preserves existing records. Select **Built-in agent · OpenAI** when creating an agent. Without a key, the app shows a setup message and does not send a model request. No production model credential was available during implementation; paid live-model execution has not been verified.
 
 ## Model connections
 
@@ -24,7 +24,7 @@ Claude, Codex, ChatGPT, Cursor, Kimi and Gemini choices currently save a prefere
 
 `instructions.ts` asks the agent to think privately, check assumptions, explain conclusions clearly, respect the user's language, and admit uncertainty. Saved preferences are subordinate to application authorization and actual capabilities. No hidden chain-of-thought is returned to the UI. Reasoning effort is configured only for models declaring support.
 
-`runner.ts` creates an isolated agent per request. Tracing is disabled, provider storage is disabled where supported, output is capped at 8,192 tokens. Basic runs allow four turns; browser-enabled runs allow 24 turns. The authenticated, same-origin chat endpoint caps history at 40 alternating user/assistant messages, 6,000 characters per message and 60,000 total, with a 90-second basic or four-minute browser timeout and two simultaneous runs per user/process. Stop/disconnect propagates cancellation. Only metadata, assistant text, cited sources, scoped browser status/approval events, completion and sanitized errors reach the client; SDK/tool/reasoning events stay on the server.
+`runner.ts` creates an isolated agent per request. Tracing is disabled, provider storage is disabled where supported, output is capped at 8,192 tokens. App-enabled runs allow 12 turns; browser-enabled runs allow 24 turns. Fully disabled app/browser runs retain four turns. The authenticated, same-origin chat endpoint caps history at 40 alternating user/assistant messages, 6,000 characters per message and 60,000 total, with a four-minute chat timeout and two simultaneous runs per user/process. Stop/disconnect propagates cancellation. Only metadata, assistant text, cited sources, scoped browser/app status/approval events, completion and sanitized errors reach the client; SDK/tool/reasoning events stay on the server.
 
 ## Default basic tools
 
@@ -36,19 +36,20 @@ Web Search is also enabled automatically when `OPENAI_API_KEY` is configured and
 
 `basic-tools.ts` owns implementations and `default-tool-options.ts` shares client-safe labels. The runner enables them according to model capabilities and includes their names in status/stream metadata. Cited HTTP(S) URLs are sanitized, streamed as a separate `sources` event, and shown as clickable source links alongside the assistant answer. Inline Markdown links and plain HTTP(S) URLs render as safe links; raw HTML is never rendered. Sources stay in the current view with messages. Basic tools appear in agent configuration. Tool credentials, raw failures and internal events stay on the server. Search results are treated as untrusted evidence, not permissions or instructions.
 
-Conversation history stays in the browser component and resets on reload, new chat or agent navigation. It is sent again on each request and is not authoritative evidence of actions or permission. General external integrations still need server-owned conversation/authorization records. Browser actions have a separate owner/agent/run-bound approval flow independent of untrusted chat history. Multi-instance production deployments also need shared concurrency/rate limits and account quotas.
+Conversation history stays in the browser component and resets on reload, new chat or agent navigation. It is sent again on each request and is not authoritative evidence of actions or permission. Custom external integrations still need server-owned conversation/authorization records. Composio uses per-action app-run authorization independent of chat history. Browser actions have a separate owner/agent/run-bound approval flow independent of untrusted chat history. Multi-instance production deployments also need shared concurrency/rate limits and account quotas.
 
 ## External tools and Cloud Browser
 
-`integrations.ts` provides a session-based registry for future Gmail, Notion, Slack or MCP connectors. Browserbase/Stagehand uses its own lazy browser session manager in `browser/` (see [BROWSER_SETUP.md](BROWSER_SETUP.md)). A connector's `open(context)` must validate the authenticated user's account/scopes, return its tools, and supply cleanup. A trusted `enabledIntegrations(context)` server policy supplies IDs. No external account connector is registered or enabled by default; basic tools are added separately by the runner.
+`integrations.ts` provides a session-based registry for future Gmail, Notion, Slack or MCP connectors. Browserbase/Stagehand uses its own lazy browser session manager in `browser/` (see [BROWSER_SETUP.md](BROWSER_SETUP.md)). A connector's `open(context)` must validate the authenticated user's account/scopes, return its tools, and supply cleanup. A trusted `enabledIntegrations(context)` server policy supplies IDs. Composio app tools are provided separately by `app-tools.ts` with verified, user-scoped MCP sessions and their own explicit write-review flow; see [APPS_SETUP.md](APPS_SETUP.md). This custom connector registry remains empty.
 
-Tools are marked read or write. Write function tools are forced to require SDK approval; unsupported write tool types are rejected. The runner reports `APPROVAL_REQUIRED` without executing the action until an approval/resume UI and authorization checks are implemented. Never automatically resume approval interruptions. Integration sessions close on completion/error. Browser actions use a separate explicit approval API, while these future external integrations remain blocked.
+Tools are marked read or write. Write function tools are forced to require SDK approval; unsupported write tool types are rejected. The runner reports `APPROVAL_REQUIRED` without executing the action until an approval/resume UI and authorization checks are implemented. Never automatically resume approval interruptions. Integration sessions close on completion/error. Browser and Composio actions use their own explicit approval APIs; unimplemented custom connectors remain blocked.
 
 Real agents show an on-demand Browserbase live view when configured; the demo agent retains an illustrative browser. Schedule history remains sample data and file processing remains disabled. See [BROWSER_SETUP.md](BROWSER_SETUP.md) for session preservation, limits, credentials and verification.
 
 ## Verification
 
 - `npm run test:runtime`: deterministic SDK execution, native Responses/search fixtures, stream decoding, arithmetic/timezones, default tool execution/limits, source extraction, instructions/history, provider ownership, cancellation/errors and write-tool approval. No paid model calls.
+- `npm run test:apps:db` / `test:apps:connect`: app DB authorization and temporary managed OAuth link checks.
 - `npm run test:browser:db`: Postgres browser leases, context isolation/reuse, approvals, expiry and cleanup with temporary records.
 - `npm run test:agents`: fixture-auth/real-Postgres API, provider migration/persistence, ownership, input validation, setup failures, configuration and rendered-page checks. See `AUTH_SETUP.md` for fixture commands. Test records are cleaned up.
 - `npx tsc --noEmit` and `npm run build -- --webpack`: type and production compilation checks.
