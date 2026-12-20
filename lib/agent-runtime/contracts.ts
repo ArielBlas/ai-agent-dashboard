@@ -7,6 +7,7 @@ export type BrowserApproval = { id: string; description: string; url: string; ex
 export type AgentChatInput = { messages: ChatTurn[]; responseStyle: "concise" | "detailed"; browserPreferred?: boolean };
 export type AgentRuntimeStatus = { available: boolean; provider: string; model?: string; message: string; tools: string[]; browserAvailable?: boolean };
 export type ChatStreamEvent =
+  | { type: "saved"; messages: import("@/lib/chat/contracts").SavedMessage[] }
   | { type: "metadata"; provider: string; model: string; tools?: string[] }
   | { type: "sources"; sources: ChatSource[] }
   | { type: "browser"; browser: BrowserState }

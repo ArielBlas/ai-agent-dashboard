@@ -15,6 +15,7 @@ import { resolveAgentModel, type ModelConnectionStore } from "./providers";
 export type AgentRuntimeDependencies = {
   connections?: ModelConnectionStore;
   integrations?: AgentIntegrationRegistry;
+  onUsage?: (usage:import("@/lib/chat/contracts").ChatUsage)=>void;
   onSources?: (sources: ChatSource[]) => void;
   onBrowser?: (state: BrowserState) => void;
   onBrowserApproval?: (approval: BrowserApproval) => void;
@@ -67,6 +68,7 @@ export async function prepareAgentRun(userId: string, agent: AgentDetails, input
         let hasText = false;
         try { for await (const delta of result.toTextStream()) { signal.throwIfAborted(); hasText ||= Boolean(delta.trim()); yield delta; } await result.completed; }
         catch (error) { await result.completed.catch(() => {}); throw error; }
+        finally { const usage=result.state.usage; dependencies.onUsage?.({requests:usage.requests,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens,totalTokens:usage.totalTokens}); }
         if (result.interruptions.length) throw new AgentRuntimeError("APPROVAL_REQUIRED", "The proposed action needs approval. Approval controls are not connected yet.", 409);
         if (!hasText) throw new AgentRuntimeError("EMPTY_RESPONSE", "The model returned no text. Please try again.", 502);
       },

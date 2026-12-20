@@ -67,8 +67,10 @@ test("native OpenAI configuration requires credentials and enables bounded reaso
 });
 test("real SDK runner streams with persisted instructions, normalized history and basic tools", async () => {
   const model = new ScriptedModel([modelResponse([assistantMessage("Hola, ¿en qué puedo ayudarte?")])]);
-  const run = await prepareAgentRun("user-a", agent, { ...input, messages: [...input.messages, { role: "assistant", content: "Hello!" }, { role: "user", content: "Continue in Spanish" }] }, new AbortController().signal, dependencies(model));
+  const usages:import("../lib/chat/contracts").ChatUsage[]=[];
+  const run = await prepareAgentRun("user-a", agent, { ...input, messages: [...input.messages, { role: "assistant", content: "Hello!" }, { role: "user", content: "Continue in Spanish" }] }, new AbortController().signal, {...dependencies(model),onUsage:usage=>usages.push(usage)});
   assert.equal(await collect(run), "Hola, ¿en qué puedo ayudarte?");
+  assert.equal(usages.length,1);assert.equal(typeof usages[0].totalTokens,"number");
   const request = model.firstCall!.request;
   assert.equal(model.firstCall!.streamed, true); assert.equal(request.tracing, false);
   assert.match(String(request.systemInstructions), /Use Spanish when helpful/);

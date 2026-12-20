@@ -842,3 +842,13 @@ a:focus-visible, button:focus-visible { outline: 3px solid #8097ff; outline-offs
 .ac-config-error { font-size: .8rem; line-height: 1.8; color: #b24d65; background: #fff3f6; border: 1px solid #f6dfe5; border-radius: 7px; padding: 10px; margin-top: 13px; }
 .ac-config-saved { display: flex; gap: 5px; align-items: center; margin-top: 11px; font-size: .75rem; color: #527f72; }
 .ac-config-demo-note { margin-top: 11px; font-size: .75rem; line-height: 1.8; color: #7186aa; }
+
+.ac-history-controls { display:flex; justify-content:center; align-items:center; gap:10px; padding:8px 16px 20px; color:var(--muted-foreground); font-size:12px; }
+.ac-history-controls button { border:1px solid var(--border); border-radius:20px; padding:8px 16px; background:white; color:var(--primary); cursor:pointer; }
+.ac-history-controls button:hover { background:var(--secondary); }
+.ac-conversation-divider { margin:16px 0; display:flex; align-items:center; gap:12px; color:var(--muted-foreground); font-size:11px; }
+.ac-conversation-divider:before,.ac-conversation-divider:after { content:""; height:1px; background:var(--border); flex:1; }
+.ac-message-author time { font-size:10px; color:var(--muted-foreground); }
+.ac-messages { overflow-anchor:none; }
+.ac-cloud-browser .ac-browser-idle { border:0; border-radius:0; }
+.ac-cloud-browser.expanded .ac-browser-idle { min-height: min(60vh, 520px); }

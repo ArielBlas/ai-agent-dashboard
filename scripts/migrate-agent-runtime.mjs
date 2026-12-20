@@ -8,7 +8,7 @@ if (!url) throw new Error("Set DATABASE_URL in .env.local before running migrati
 const sql = postgres(url, { max: 1, prepare: false, connect_timeout: 10 });
 try {
   // A fresh database needs the referenced profile table first.
-  for (const file of ["0001_user_profiles.sql", "0002_dashboards.sql", "0003_ai_agents.sql", "0004_agent_model_providers.sql", "0005_browser_profiles.sql", "0006_app_connections.sql"]) {
+  for (const file of ["0001_user_profiles.sql", "0002_dashboards.sql", "0003_ai_agents.sql", "0004_agent_model_providers.sql", "0005_browser_profiles.sql", "0006_app_connections.sql", "0007_chat_history.sql"]) {
     const migration = await readFile(new URL(`../db/migrations/${file}`, import.meta.url), "utf8");
     await sql.begin(tx => tx.unsafe(migration));
   }

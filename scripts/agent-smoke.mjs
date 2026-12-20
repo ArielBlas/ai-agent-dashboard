@@ -91,7 +91,7 @@ try {
   for (const expected of ["Luna test agent", "Ask before making assumptions.", "Cloud browser", "Schedule history", "Open larger view", "Send prompt", "Setup required", "claude"]) assert.ok(chatHtml.includes(expected), `Chat is missing ${expected}`);
   assert.ok(!chatHtml.includes("Preview conversation"), "Saved agents must not receive demo replies");
   const chatPath = `/api/agents/${saved.id}/chat`;
-  const prompt = { messages: [{ role: "user", content: "Hello" }] };
+  const prompt = { requestId: randomUUID(), prompt: "Hello" };
   assert.equal((await request(chatPath)).status, 401);
   assert.equal((await request(chatPath, { body: prompt })).status, 401);
   assert.equal((await request(chatPath, { cookie: b.cookie })).status, 404);
@@ -103,6 +103,21 @@ try {
   assert.equal((await status.json()).available, false);
   const unavailable = await request(chatPath, { cookie: a.cookie, body: prompt });
   assert.equal(unavailable.status, 409); assert.equal((await unavailable.json()).code, "PROVIDER_NOT_CONNECTED");
+  const historyPath=`/api/agents/${saved.id}/history`;
+  assert.equal((await request(historyPath)).status,401);
+  assert.equal((await request(historyPath,{cookie:b.cookie})).status,404);
+  assert.equal((await request(historyPath+"?before=invalid",{cookie:a.cookie})).status,400);
+  assert.equal((await request(historyPath,{cookie:a.cookie,body:{},requestOrigin:"https://other.example"})).status,403);
+  const persisted=await (await request(historyPath,{cookie:a.cookie})).json();
+  assert.equal(persisted.messages.length,2);
+  assert.equal(persisted.messages[0].text,"Hello");
+  assert.equal(persisted.messages[1].status,"error");
+  assert.equal(persisted.messages[1].metadata.error.code,"PROVIDER_NOT_CONNECTED");
+  const replay=await (await request(chatPath,{cookie:a.cookie,body:prompt})).json();
+  assert.equal(replay.replay,true);assert.equal(replay.messages[0].id,persisted.messages[0].id);
+  const reset=await request(historyPath,{cookie:a.cookie,body:{}});assert.equal(reset.status,200);
+  assert.notEqual((await reset.json()).conversationId,persisted.conversationId);
+  assert.equal((await (await request(historyPath,{cookie:a.cookie})).json()).messages.length,2);
   const leaseId = randomUUID(); const approvalId = randomUUID();
   await sql`insert into browser_profiles(owner_id,project_id,lease_id,lease_expires_at) values (${a.id},'agent-api-fixture',${leaseId},now()+interval '2 minutes')`;
   await sql`insert into browser_approvals(id,owner_id,agent_id,lease_id,description,url) values (${approvalId},${a.id},${saved.id},${leaseId},'Test browser click','https://example.com/')`;
@@ -163,6 +178,7 @@ try {
   console.log("PASS: agent edits, trimmed/persisted name/avatar/instructions, cleared instructions, validation, immutable fields, cross-owner protection and updated sidebar/chat rendering.");
   console.log("PASS: authenticated browser approval API, owner/agent isolation, CSRF, validation and replay rejection.");
   console.log("PASS: 20-app page/status rendering, connection auth/CSRF/validation, and scoped app action approvals.");
+  console.log("PASS: persisted error messages, history ownership/cursor validation, idempotent retries and fresh conversation context with retained history.");
   console.log("PASS: chat route ownership, direct links, saved configuration, fallback demo content, composer and right-panel rendering.");
   console.log("PASS: validation, CSRF/auth guards, dashboard requirement, all provider preferences, avatar/color/instructions persistence, owner isolation, idempotent concurrent creation and sidebar persistence on reload.");
 } finally {

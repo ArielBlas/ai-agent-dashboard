@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, CalendarClock, Check, CheckCircle2, ChevronDown, Clock3, Copy, FileText, Globe2, Maximize2, MessageSquarePlus, Paperclip, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
-import { consumeChatStream, parseChatInput, type AgentRuntimeStatus, type BrowserState, type BrowserApproval, type ChatSource, type ChatTurn } from "@/lib/agent-runtime/contracts";
+import { consumeChatStream, type AgentRuntimeStatus, type BrowserState, type BrowserApproval, type ChatSource } from "@/lib/agent-runtime/contracts";
 import { AppActivityCard } from "@/components/apps/app-activity-card";
 import { appById, type AppId } from "@/lib/apps/catalog";
 import type { AppApproval } from "@/lib/apps/contracts";
-import { defaultToolOptions } from "@/lib/agent-runtime/default-tool-options";
+import { mergeSaved } from "@/lib/chat/messages";
+import type { HistoryPage } from "@/lib/chat/contracts";
 import { CloudBrowserPanel } from "@/components/agents/cloud-browser-panel";
 import { AgentConfiguration } from "@/components/agents/agent-configuration";
 import { AgentAvatar } from "@/components/agents/agent-avatar";
@@ -48,6 +49,15 @@ export function AgentChatWorkspace({ agent, userName, onAgentUpdated }: { agent:
   const [approvalDecision, setApprovalDecision] = useState("");
   const [runtimeStatus, setRuntimeStatus] = useState<AgentRuntimeStatus | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => isDemo ? initialDemoMessages(agent.name) : []);
+  const [historyLoading,setHistoryLoading]=useState(!isDemo);
+  const [historyError,setHistoryError]=useState("");
+  const [nextCursor,setNextCursor]=useState<string|null>(null);
+  const [conversationId,setConversationId]=useState<string|null>(null);
+  const historyBusy=useRef(false);
+  const historyAbort=useRef<AbortController|null>(null);
+  const prependScroll=useRef<{height:number;top:number}|null>(null);
+  const followBottom=useRef(true);
+  const [resetting,setResetting]=useState(false);
   const cancelledAppResumes = useRef(new Set<string>());
   const currentMessages = useRef(messages); currentMessages.current = messages;
   const runController = useRef<AbortController | null>(null);
@@ -78,28 +88,52 @@ export function AgentChatWorkspace({ agent, userName, onAgentUpdated }: { agent:
     }).catch(() => { if (!controller.signal.aborted) setRuntimeStatus({ available: false, provider: provider.shortName, message: "Agent setup could not be checked. Try sending again shortly.", tools: [] }); });
     return () => controller.abort();
   }, [agent.id, agent.provider, isDemo, provider.shortName]);
-  useEffect(() => {
-    const list = messageList.current;
-    list?.scrollTo({ top: list.scrollHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  }, [messages.length, pending]);
+  async function fetchHistory(before:string|null=null) {
+    if(isDemo||historyBusy.current)return;
+    historyBusy.current=true;setHistoryLoading(true);setHistoryError("");
+    const controller=new AbortController();historyAbort.current=controller;
+    try {
+      const response=await fetch(`/api/agents/${agent.id}/history${before?`?before=${encodeURIComponent(before)}`:""}`,{cache:"no-store",signal:controller.signal});
+      const data=await response.json();if(!response.ok)throw new Error(data.message||"Chat history could not be loaded.");
+      const page=data as HistoryPage;
+      if(before&&messageList.current)prependScroll.current={height:messageList.current.scrollHeight,top:messageList.current.scrollTop};
+      const updateCursor=!!before||!currentMessages.current.some(message=>message.persistedId);
+      setMessages(previous=>mergeSaved(previous,page.messages));if(updateCursor)setNextCursor(page.nextCursor);setConversationId(page.conversationId);
+    }catch(error){if(!controller.signal.aborted)setHistoryError(error instanceof Error?error.message:"Chat history could not be loaded.");}
+    finally{if(!controller.signal.aborted){historyBusy.current=false;setHistoryLoading(false);}}
+  }
+  useEffect(()=>{void fetchHistory();return()=>{historyAbort.current?.abort();historyBusy.current=false;};},[agent.id,isDemo]);
+  // A reloaded page observes an existing server run without starting another one.
+  const savedStreaming=messages.some(message=>message.persistedId&&message.status==="streaming");
+  useEffect(()=>{
+    if(isDemo||pending||!savedStreaming)return;
+    const timer=setInterval(()=>{if(!runController.current)void fetchHistory();},2500);
+    return()=>clearInterval(timer);
+  },[isDemo,pending,savedStreaming]);
+  useLayoutEffect(()=>{
+    const list=messageList.current;if(!list)return;
+    if(prependScroll.current){list.scrollTop=prependScroll.current.top+list.scrollHeight-prependScroll.current.height;prependScroll.current=null;}
+    else if(followBottom.current)list.scrollTop=list.scrollHeight;
+  },[messages,pending]);
   function stop() { const last = currentMessages.current.at(-1); if (last) cancelledAppResumes.current.add(last.id); setAppApproval(null); setResumeApp(null); setApproval(null); setBrowserState(previous => previous.status === "active" || previous.status === "starting" ? { status: "stopped", message: "Browser stopping…", url: previous.url } : previous); runController.current?.abort(); if (timer.current) clearTimeout(timer.current); timer.current = null; setPending(false); }
-  function newChat() { stop(); setMessages([]); setDraft(""); setAttachments([]); setNotice(isDemo ? "Started a new demo chat." : "New chat started. Conversation history stays in this view only."); composer.current?.focus(); }
+  async function newChat() {
+    if(resetting||historyLoading)return;
+    stop();setResetting(true);
+    try {
+      if(isDemo)setMessages([]);
+      else {const response=await fetch(`/api/agents/${agent.id}/history`,{method:"POST"});const data=await response.json();if(!response.ok)throw new Error(data.message||"New chat could not be started.");setConversationId(data.conversationId);}
+      setDraft("");setAttachments([]);setNotice(isDemo?"Started a new demo chat.":"New conversation started. Earlier messages are saved above.");composer.current?.focus();
+    }catch(error){setNotice(error instanceof Error?error.message:"New chat could not be started.");}finally{setResetting(false);}
+  }
   async function send(event?: FormEvent, override?: string) {
     event?.preventDefault();
-    if (timer.current || runController.current || pending || (!(override ?? draft).trim() && !attachments.length)) return;
+    if (historyLoading || historyError || resetting || (!isDemo && savedStreaming) || timer.current || runController.current || pending || (!(override ?? draft).trim() && !attachments.length)) return;
     const text = (override ?? draft).trim();
     if (!isDemo && attachments.length) { setNotice("File processing is not connected yet. Send a text prompt to continue."); return; }
-    const history: ChatTurn[] = [];
-    let previousUser: string | null = null;
-    for (const message of messages) {
-      if (message.role === "user") previousUser = message.text;
-      else if (previousUser && message.text && (!message.status || message.status === "complete")) { history.push({ role: "user", content: previousUser }, { role: "assistant", content: message.text }); previousUser = null; }
-      else previousUser = null;
-    }
-    history.push({ role: "user", content: text });
-    const input = parseChatInput({ messages: history, responseStyle: style, ...(!isDemo && useBrowser ? { browserPreferred: true } : {}) });
-    if (!isDemo && !input) { setNotice("This conversation is too long. Start a new chat before sending another prompt."); return; }
-    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", text: text || "Please review these attachments.", attachments };
+    const requestId=crypto.randomUUID();
+    const input={requestId,prompt:text,responseStyle:style,browserPreferred:useBrowser};
+    followBottom.current=true;
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), requestId, createdAt:new Date().toISOString(), conversationId:conversationId||undefined, role: "user", text: text || "Please review these attachments.", attachments };
     setMessages(previous => [...previous, userMessage]); setDraft(""); setAttachments([]); setPending(true); setNotice(""); setAppApproval(null); setAppApprovalDecision(""); setApproval(null); setApprovalDecision("");
     if (isDemo) {
       timer.current = setTimeout(() => {
@@ -109,12 +143,23 @@ export function AgentChatWorkspace({ agent, userName, onAgentUpdated }: { agent:
       return;
     }
     const assistantId = crypto.randomUUID();
-    setMessages(previous => [...previous, { id: assistantId, role: "assistant", text: "", status: "streaming" }]);
+    setMessages(previous => [...previous, { id: assistantId, requestId, createdAt:new Date().toISOString(), conversationId:conversationId||undefined, role: "assistant", text: "", status: "streaming" }]);
     const controller = new AbortController(); runController.current = controller;
     try {
       const response = await fetch(`/api/agents/${agent.id}/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal: controller.signal });
-      if (!response.ok) { const data = await response.json(); throw new Error(data.message || "Your agent could not complete this request."); }
+      if(!response.headers.get("content-type")?.includes("text/event-stream")){
+        const data=await response.json();
+        if(data.messages)setMessages(previous=>mergeSaved(previous,data.messages));
+        else if(!response.ok)setMessages(previous=>previous.filter(message=>message.requestId!==requestId));
+        if(!response.ok)throw new Error(data.message||"Your agent could not complete this request.");
+        if(data.replay)return;
+        throw new Error("The server returned an unexpected response.");
+      }
       await consumeChatStream(response, event => {
+        if(event.type==="saved"){
+          setMessages(previous=>mergeSaved(previous,event.messages));
+          if(event.messages[0])setConversationId(event.messages[0].conversationId);
+        }
         if (event.type === "error") throw new Error(event.message);
         if (event.type === "metadata") setRuntimeStatus({ available: true, provider: event.provider, model: event.model, message: "Model connected", tools: event.tools || [], browserAvailable: event.tools?.includes("browser_navigate") });
         if (event.type === "app_card") setMessages(previous => previous.map(message => message.id === assistantId ? { ...message, appCards: message.appCards?.some(card => card.id === event.card.id) ? message.appCards.map(card => card.id === event.card.id ? event.card : card) : [...(message.appCards || []), event.card] } : message));
@@ -130,15 +175,15 @@ export function AgentChatWorkspace({ agent, userName, onAgentUpdated }: { agent:
       setMessages(previous => previous.map(message => message.id === assistantId ? { ...message, status: stopped ? "interrupted" : "error", appCards: message.appCards?.map(card => card.status === "running" || card.status === "checking" ? { ...card, status: "error", message: stopped ? "Stopped. If an action was in progress, verify its outcome in the app." : "This task was interrupted. Verify the app outcome before retrying an action." } : card), text: message.text || (stopped ? "Reply stopped." : "No response was generated.") } : message));
       setNotice(stopped ? "Reply stopped." : error instanceof Error ? error.message : "The reply was interrupted. Please try again.");
       if (!stopped) setDraft(text);
-    } finally { setAppApproval(null); setApproval(null); if (runController.current === controller) runController.current = null; setPending(false); }
+    } finally { setAppApproval(null); setApproval(null); if (runController.current === controller) runController.current = null; setPending(false); if(!isDemo)void fetchHistory(); }
   }
   useEffect(() => {
-    if (!resumeApp || pending) return;
+    if (!resumeApp || pending || historyLoading || resetting) return;
     if (cancelledAppResumes.current.has(resumeApp.assistantId) || messages.at(-1)?.id !== resumeApp.assistantId) { setResumeApp(null); return; }
     if (draft.trim()) { setNotice(`${appById(resumeApp.appId)?.name} is connected. Clear your draft to continue the previous request automatically.`); return; }
     const prompt = `Continue only unfinished steps; do not repeat completed actions. Original request: ${resumeApp.prompt}\n${appById(resumeApp.appId)?.name} is connected; verify it first, then continue.`.slice(0, 6000);
     setResumeApp(null); void send(undefined, prompt);
-  }, [resumeApp, pending, messages, draft]);
+  }, [resumeApp, pending, historyLoading, resetting, messages, draft]);
   async function decideAppAction(decision: "approved" | "denied") {
     if (!appApproval || appApprovalPending) return; setAppApprovalPending(true);
     try { const response = await fetch(`/api/agents/${agent.id}/apps/approvals/${appApproval.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision }) }); const data = await response.json(); if (!response.ok) throw new Error(data.message || "Decision could not be saved."); setAppApprovalDecision(decision); }
@@ -170,7 +215,7 @@ export function AgentChatWorkspace({ agent, userName, onAgentUpdated }: { agent:
   function configuration() {
     return <aside className="ac-configuration" aria-label="Agent configuration">
       <AgentConfiguration agent={agent} onUpdated={onAgentUpdated} runtimeStatus={runtimeStatus} />
-      {!isDemo && <><hr className="ac-section-divider" /><section className="ac-config-section"><div className="ac-section-heading"><h2><Sparkles size={16} /> Basic tools</h2><span className="ac-demo-tag">Built in</span></div>{runtimeStatus?.available ? <><div className="ac-basic-tools">{defaultToolOptions.filter(option => runtimeStatus.tools.includes(option.id)).map(option => <span key={option.id}><CheckCircle2 size={13} />{option.name}</span>)}</div><p className="ac-section-note">Your agent chooses tools automatically. No account connection needed.{!runtimeStatus.tools.includes("web_search") && " Web Search is disabled by the administrator."}</p></> : <p className="ac-section-note">Calculator and Date & Time are ready when a model is connected. Web Search uses the platform’s OpenAI configuration.</p>}</section></>}
+
       <hr className="ac-section-divider" />
       <section className="ac-config-section"><div className="ac-section-heading"><h2><Globe2 size={16} /> Cloud browser</h2><span className="ac-demo-tag">{isDemo ? "Demo" : browserState.status === "active" ? "Live" : "On demand"}</span></div>{isDemo ? <><BrowserPreview /><button className="ac-expand-browser" onClick={() => { setDetailsOpen(false); setBrowserOpen(true); }}><Maximize2 size={14} /> View larger preview</button></> : <CloudBrowserPanel state={browserState} configured={Boolean(runtimeStatus?.browserAvailable)} onExpand={() => { setDetailsOpen(false); setBrowserOpen(true); }} />}</section>
       <hr className="ac-section-divider" />
@@ -178,9 +223,9 @@ export function AgentChatWorkspace({ agent, userName, onAgentUpdated }: { agent:
     </aside>;
   }
   return <div className={`ac-layout${detailsVisible ? "" : " ac-details-hidden"}`}>
-    <section className="ac-chat" aria-label={`Chat with ${agent.name}`}><header className="ac-chat-header"><div className="ac-chat-identity"><AgentAvatar avatar={agent.avatar} color={agent.color} size={40} /><div><h1>{agent.name}</h1><span><Sparkles size={12} /> {isDemo ? "Demo chat" : runtimeStatus?.available ? "Agents SDK" : "Setup required"} · {provider.shortName}</span></div></div><div className="ac-chat-header-actions"><button className="dw-icon-button" onClick={newChat} aria-label={isDemo ? "Start new demo chat" : "Start new chat"} title="New chat"><MessageSquarePlus size={19} /></button><button className="dw-icon-button ac-details-inline-button" onClick={() => setDetailsVisible(!detailsVisible)} aria-label={detailsVisible ? "Hide agent details" : "Show agent details"} aria-expanded={detailsVisible} title="Agent details"><SlidersHorizontal size={19} /></button><button className="dw-icon-button ac-details-mobile-button" onClick={() => setDetailsOpen(true)} aria-label="Show agent details" title="Agent details"><SlidersHorizontal size={19} /></button></div></header>
-      <div className="ac-messages" ref={messageList} role="log" aria-label={isDemo ? "Demo conversation" : "Agent conversation"} aria-live="polite" aria-relevant="additions"><div className="ac-demo-banner"><Sparkles size={14} /><span>{isDemo ? "Preview conversation · messages and replies are local demo data." : runtimeStatus?.available ? "Powered by the Agents SDK · conversation history is kept in this view." : runtimeStatus?.message || "Checking agent configuration…"}</span></div>{messages.length ? <div className="ac-message-list">{messages.map(message => <article key={message.id} className={`ac-message ac-message-${message.role}`}><span className="ac-message-avatar">{message.role === "assistant" ? <AgentAvatar avatar={agent.avatar} color={agent.color} size={31} /> : <span className="ac-user-initial">{userName.slice(0, 1).toUpperCase() || "Y"}</span>}</span><div className="ac-message-main"><div className="ac-message-author"><strong>{message.role === "assistant" ? agent.name : userName || "You"}</strong>{message.role === "assistant" && <span>{isDemo ? "Demo response" : message.status === "streaming" ? "Responding…" : message.status === "interrupted" ? "Stopped" : message.status === "error" ? "Unavailable" : "Agent"}</span>}</div><AgentMessageText text={message.text} />{message.sources?.length ? <MessageSources sources={message.sources} /> : null}{message.appCards?.map(card => <AppActivityCard key={card.id} card={card} onVerified={appId => { const latest = currentMessages.current; if (latest.at(-1)?.id === message.id && !cancelledAppResumes.current.has(message.id) && latest.at(-1)?.status !== "interrupted") setResumeApp({ assistantId: message.id, appId, prompt: latest[latest.length-2]?.text || "Continue the previous task." }); }} />)}{message.attachments?.length ? <div className="ac-message-files">{message.attachments.map(name => <span key={name}><FileText size={13} />{name}</span>)}</div> : null}{message.role === "assistant" && <button className="ac-copy-message" onClick={() => copy(message)} aria-label="Copy agent message">{copied === message.id ? <Check size={13} /> : <Copy size={13} />}<span>{copied === message.id ? "Copied" : "Copy"}</span></button>}</div></article>)}</div> : <div className="ac-chat-welcome"><AgentAvatar avatar={agent.avatar} color={agent.color} size={78} /><h2>A little help for your next idea.</h2><p>What would you like to work on with {agent.name}?</p><div>{["Plan my day", "Summarize a page", "Brainstorm ideas"].map(prompt => <button key={prompt} onClick={() => { setDraft(prompt); composer.current?.focus(); }}>{prompt}</button>)}</div></div>}{pending && <div className="ac-thinking" role="status"><AgentAvatar avatar={agent.avatar} color={agent.color} size={26} /><span>{isDemo ? "Preparing a demo reply" : "Thinking carefully"}<span className="ac-typing-dots">…</span></span></div>}</div>
-      <div className="ac-composer-area">{appApproval && <div className="ac-browser-approval" role="status"><strong>Review {appById(appApproval.appId)?.name} action</strong><p>{appApproval.toolName}</p><pre>{JSON.stringify(appApproval.arguments, null, 2)}</pre>{appApprovalDecision ? <span>{appApprovalDecision === "approved" ? "Approved · agent continuing…" : "Declined · agent continuing…"}</span> : <div><button type="button" disabled={appApprovalPending} onClick={() => decideAppAction("denied")}>Decline</button><button type="button" disabled={appApprovalPending} onClick={() => decideAppAction("approved")}>{appApprovalPending ? "Saving…" : "Approve action"}</button></div>}</div>}{approval && <div className="ac-browser-approval" role="status"><strong>{approval.description.startsWith("Manual browser step:") ? "Your browser needs you" : "Approve browser action"}</strong><p>{approval.url}</p><pre>{approval.description}</pre>{approvalDecision ? <span>{approvalDecision === "approved" ? "Approved · agent continuing…" : "Declined · agent continuing…"}</span> : <div><button type="button" onClick={() => decideApproval("denied")} disabled={approvalPending}>Decline</button><button type="button" onClick={() => decideApproval("approved")} disabled={approvalPending}>{approvalPending ? "Saving…" : approval.description.startsWith("Manual browser step:") ? "Continue" : "Approve action"}</button></div>}</div>}<form className="ac-composer" onSubmit={send}><label htmlFor={`agent-prompt-${agent.id}`} className="sr-only">Prompt for {agent.name}</label>{attachments.length > 0 && <div className="ac-attachments">{attachments.map(name => <span key={name}><FileText size={13} /><span>{name}</span><button type="button" onClick={() => setAttachments(previous => previous.filter(item => item !== name))} aria-label={`Remove ${name}`}><X size={13} /></button></span>)}</div>}<textarea id={`agent-prompt-${agent.id}`} ref={composer} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={onComposerKey} placeholder={`Ask ${agent.name} anything…`} rows={2} maxLength={6000} /><div className="ac-composer-toolbar"><div className="ac-composer-options"><input ref={fileInput} type="file" multiple onChange={attach} className="sr-only" tabIndex={-1} aria-label="Attach local preview files" /><button type="button" className="dw-icon-button" onClick={() => fileInput.current?.click()} disabled={!isDemo} aria-label="Attach preview files" title={isDemo ? "Attach files · local preview" : "File processing is not connected yet"}><Paperclip size={18} /></button><button type="button" className={`ac-browser-toggle${useBrowser ? " active" : ""}`} aria-pressed={useBrowser} disabled={!isDemo && !runtimeStatus?.browserAvailable} onClick={() => setUseBrowser(!useBrowser)} title={isDemo ? "Use browser · demo option" : runtimeStatus?.browserAvailable ? "Prefer cloud browser for this prompt · starts only if needed" : "Cloud Browser needs administrator configuration"}><Globe2 size={15} /><span>Browser</span></button><span className="ac-composer-divider" /><label className="ac-style-select"><span className="sr-only">Reply style</span><select value={style} onChange={event => setStyle(event.target.value)}><option value="concise">Concise</option><option value="detailed">Detailed</option></select><ChevronDown size={13} aria-hidden="true" /></label></div>{pending ? <button type="button" className="ac-send-button" onClick={() => { stop(); setNotice(isDemo ? "Demo reply stopped." : "Reply stopped."); }} aria-label="Stop reply"><Square size={15} fill="currentColor" /></button> : <button type="submit" className="ac-send-button" disabled={!draft.trim() && !attachments.length} aria-label="Send prompt"><ArrowUp size={19} /></button>}</div></form><div className="ac-composer-caption"><span>{isDemo ? "Demo mode · no AI model connected" : runtimeStatus?.model || "Text chat · model setup required"}</span><span>Enter to send · Shift + Enter for a new line</span></div>{notice && <p className="ac-inline-notice" role="status">{notice}</p>}</div>
+    <section className="ac-chat" aria-label={`Chat with ${agent.name}`}><header className="ac-chat-header"><div className="ac-chat-identity"><AgentAvatar avatar={agent.avatar} color={agent.color} size={40} /><div><h1>{agent.name}</h1><span><Sparkles size={12} /> {isDemo ? "Demo chat" : runtimeStatus?.available ? "Agents SDK" : "Setup required"} · {provider.shortName}</span></div></div><div className="ac-chat-header-actions"><button className="dw-icon-button" onClick={newChat} disabled={resetting || historyLoading} aria-label={isDemo ? "Start new demo chat" : "Start new chat"} title="New chat"><MessageSquarePlus size={19} /></button><button className="dw-icon-button ac-details-inline-button" onClick={() => setDetailsVisible(!detailsVisible)} aria-label={detailsVisible ? "Hide agent details" : "Show agent details"} aria-expanded={detailsVisible} title="Agent details"><SlidersHorizontal size={19} /></button><button className="dw-icon-button ac-details-mobile-button" onClick={() => setDetailsOpen(true)} aria-label="Show agent details" title="Agent details"><SlidersHorizontal size={19} /></button></div></header>
+      <div className="ac-messages" ref={messageList} onScroll={event=>{const list=event.currentTarget;followBottom.current=list.scrollHeight-list.scrollTop-list.clientHeight<100;if(list.scrollTop<48&&nextCursor&&!historyBusy.current)void fetchHistory(nextCursor);}} role="log" aria-label={isDemo ? "Demo conversation" : "Agent conversation"} aria-live="polite" aria-relevant="additions"><div className="ac-demo-banner"><Sparkles size={14} /><span>{isDemo ? "Preview conversation · messages and replies are local demo data." : runtimeStatus?.available ? "Powered by the Agents SDK · conversation history is saved securely." : runtimeStatus?.message || "Checking agent configuration…"}</span></div>{!isDemo && <div className="ac-history-controls">{historyLoading?<span role="status">Loading messages…</span>:historyError?<><span role="alert">{historyError}</span><button onClick={()=>void fetchHistory()}>Retry</button></>:nextCursor?<button onClick={()=>void fetchHistory(nextCursor)}>Load more · 10 earlier messages</button>:messages.length?<span>Beginning of your chat history</span>:null}</div>}{messages.length ? <div className="ac-message-list">{messages.map((message,index) => <article key={message.id} className={`ac-message ac-message-${message.role}`}><span className="ac-message-avatar">{message.role === "assistant" ? <AgentAvatar avatar={agent.avatar} color={agent.color} size={31} /> : <span className="ac-user-initial">{userName.slice(0, 1).toUpperCase() || "Y"}</span>}</span><div className="ac-message-main">{message.conversationId&&index>0&&messages[index-1].conversationId!==message.conversationId&&<div className="ac-conversation-divider">New conversation</div>}<div className="ac-message-author"><strong>{message.role === "assistant" ? agent.name : userName || "You"}</strong>{message.createdAt&&<time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()}>{new Date(message.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</time>}{message.role === "assistant" && <span>{isDemo ? "Demo response" : message.status === "streaming" ? "Responding…" : message.status === "interrupted" ? "Stopped" : message.status === "error" ? "Unavailable" : "Agent"}</span>}</div><AgentMessageText text={message.text || (message.status==="error"?"No response was generated.":message.status==="interrupted"?"Reply stopped.":"")} />{message.sources?.length ? <MessageSources sources={message.sources} /> : null}{message.appCards?.map(card => <AppActivityCard key={card.id} card={card} onVerified={appId => { const latest = currentMessages.current; if ((isDemo || message.conversationId === conversationId) && latest.at(-1)?.id === message.id && !cancelledAppResumes.current.has(message.id) && latest.at(-1)?.status !== "interrupted") setResumeApp({ assistantId: message.id, appId, prompt: latest[latest.length-2]?.text || "Continue the previous task." }); }} />)}{message.attachments?.length ? <div className="ac-message-files">{message.attachments.map(name => <span key={name}><FileText size={13} />{name}</span>)}</div> : null}{message.role === "assistant" && <button className="ac-copy-message" onClick={() => copy(message)} aria-label="Copy agent message">{copied === message.id ? <Check size={13} /> : <Copy size={13} />}<span>{copied === message.id ? "Copied" : "Copy"}</span></button>}</div></article>)}</div> : !historyLoading && !historyError ? <div className="ac-chat-welcome"><AgentAvatar avatar={agent.avatar} color={agent.color} size={78} /><h2>A little help for your next idea.</h2><p>What would you like to work on with {agent.name}?</p><div>{["Plan my day", "Summarize a page", "Brainstorm ideas"].map(prompt => <button key={prompt} onClick={() => { setDraft(prompt); composer.current?.focus(); }}>{prompt}</button>)}</div></div> : null}{conversationId&&messages.length>0&&messages.at(-1)?.conversationId!==conversationId&&<div className="ac-conversation-divider">New conversation · ready for your next message</div>}{pending && <div className="ac-thinking" role="status"><AgentAvatar avatar={agent.avatar} color={agent.color} size={26} /><span>{isDemo ? "Preparing a demo reply" : "Thinking carefully"}<span className="ac-typing-dots">…</span></span></div>}</div>
+      <div className="ac-composer-area">{appApproval && <div className="ac-browser-approval" role="status"><strong>Review {appById(appApproval.appId)?.name} action</strong><p>{appApproval.toolName}</p><pre>{JSON.stringify(appApproval.arguments, null, 2)}</pre>{appApprovalDecision ? <span>{appApprovalDecision === "approved" ? "Approved · agent continuing…" : "Declined · agent continuing…"}</span> : <div><button type="button" disabled={appApprovalPending} onClick={() => decideAppAction("denied")}>Decline</button><button type="button" disabled={appApprovalPending} onClick={() => decideAppAction("approved")}>{appApprovalPending ? "Saving…" : "Approve action"}</button></div>}</div>}{approval && <div className="ac-browser-approval" role="status"><strong>{approval.description.startsWith("Manual browser step:") ? "Your browser needs you" : "Approve browser action"}</strong><p>{approval.url}</p><pre>{approval.description}</pre>{approvalDecision ? <span>{approvalDecision === "approved" ? "Approved · agent continuing…" : "Declined · agent continuing…"}</span> : <div><button type="button" onClick={() => decideApproval("denied")} disabled={approvalPending}>Decline</button><button type="button" onClick={() => decideApproval("approved")} disabled={approvalPending}>{approvalPending ? "Saving…" : approval.description.startsWith("Manual browser step:") ? "Continue" : "Approve action"}</button></div>}</div>}<form className="ac-composer" onSubmit={send}><label htmlFor={`agent-prompt-${agent.id}`} className="sr-only">Prompt for {agent.name}</label>{attachments.length > 0 && <div className="ac-attachments">{attachments.map(name => <span key={name}><FileText size={13} /><span>{name}</span><button type="button" onClick={() => setAttachments(previous => previous.filter(item => item !== name))} aria-label={`Remove ${name}`}><X size={13} /></button></span>)}</div>}<textarea id={`agent-prompt-${agent.id}`} ref={composer} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={onComposerKey} placeholder={`Ask ${agent.name} anything…`} rows={2} maxLength={6000} /><div className="ac-composer-toolbar"><div className="ac-composer-options"><input ref={fileInput} type="file" multiple onChange={attach} className="sr-only" tabIndex={-1} aria-label="Attach local preview files" /><button type="button" className="dw-icon-button" onClick={() => fileInput.current?.click()} disabled={!isDemo} aria-label="Attach preview files" title={isDemo ? "Attach files · local preview" : "File processing is not connected yet"}><Paperclip size={18} /></button><button type="button" className={`ac-browser-toggle${useBrowser ? " active" : ""}`} aria-pressed={useBrowser} disabled={!isDemo && !runtimeStatus?.browserAvailable} onClick={() => setUseBrowser(!useBrowser)} title={isDemo ? "Use browser · demo option" : runtimeStatus?.browserAvailable ? "Prefer cloud browser for this prompt · starts only if needed" : "Cloud Browser needs administrator configuration"}><Globe2 size={15} /><span>Browser</span></button><span className="ac-composer-divider" /><label className="ac-style-select"><span className="sr-only">Reply style</span><select value={style} onChange={event => setStyle(event.target.value)}><option value="concise">Concise</option><option value="detailed">Detailed</option></select><ChevronDown size={13} aria-hidden="true" /></label></div>{pending ? <button type="button" className="ac-send-button" onClick={() => { stop(); setNotice(isDemo ? "Demo reply stopped." : "Reply stopped."); }} aria-label="Stop reply"><Square size={15} fill="currentColor" /></button> : <button type="submit" className="ac-send-button" disabled={historyLoading || !!historyError || resetting || (!isDemo && savedStreaming) || (!draft.trim() && !attachments.length)} aria-label="Send prompt"><ArrowUp size={19} /></button>}</div></form><div className="ac-composer-caption"><span>{isDemo ? "Demo mode · no AI model connected" : runtimeStatus?.model || "Text chat · model setup required"}</span><span>Enter to send · Shift + Enter for a new line</span></div>{notice && <p className="ac-inline-notice" role="status">{notice}</p>}</div>
     </section>
     {detailsVisible && <div className="ac-details-desktop">{configuration()}</div>}
     <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}><DialogContent className="ac-details-drawer" showCloseButton><DialogTitle className="sr-only">Agent details</DialogTitle><DialogDescription className="sr-only">Configuration, example browser preview and sample schedule history.</DialogDescription>{configuration()}</DialogContent></Dialog>

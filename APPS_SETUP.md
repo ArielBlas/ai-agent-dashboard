@@ -35,7 +35,7 @@ Typed `app_card` stream events render connection prompts, progress, tables, labe
 
 `app_approval` events show the tool name and exact arguments before writes. Read-only classification uses trusted Composio metadata; unknown operations require approval. Pending approvals are bound to an authenticated owner, agent and expiring app run, accept one decision, and are removed when the run ends. Denial does not execute the action. Client IDs cannot substitute an account or approve someone else's run. Cancelled/uncertain writes are not automatically retried; identical write arguments are deduplicated within a run.
 
-App runs allow 12 SDK turns and 16 app-tool operations, within the chat's four-minute budget. Browser-enabled runs retain their 24-turn budget. Approvals expire after two minutes. Completed tool results remain local to the current chat view; durable conversation/result storage and cross-run operation history are not implemented. The user reviews another approval if they explicitly request a write again in a later run.
+App runs allow 12 SDK turns and 16 app-tool operations, within the chat's four-minute budget. Browser-enabled runs retain their 24-turn budget. Approvals expire after two minutes. Structured app cards and results are saved with assistant messages and restored from paginated chat history. Action approvals remain run-scoped; saved cards never authorize execution. The user reviews another approval if they explicitly request a write again in a later run.
 
 ## MCP boundary
 

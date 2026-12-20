@@ -1,6 +1,9 @@
 import { sql } from "drizzle-orm";
 import {
   pgTable,
+  bigint,
+  jsonb,
+  index,
   serial,
   text,
   timestamp,
@@ -105,3 +108,44 @@ export const appAgentRuns = pgTable("app_agent_runs", {
 export const appActionApprovals = pgTable("app_action_approvals", {
   id:uuid("id").defaultRandom().primaryKey(),runId:uuid("run_id").notNull().references(()=>appAgentRuns.id,{onDelete:"cascade"}),appId:text("app_id").notNull(),toolName:text("tool_name").notNull(),payloadHash:text("payload_hash").notNull(),decision:text("decision").notNull().default("pending"),expiresAt:timestamp("expires_at",{withTimezone:true}).notNull().default(sql`now()+interval '2 minutes'`),
 });
+
+// Durable agent conversations, idempotent runs, and cursor-paginated messages.
+export const agentConversations = pgTable("agent_conversations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ownerId: text("owner_id").notNull().references(() => userProfiles.id, { onDelete: "cascade" }),
+  agentId: uuid("agent_id").notNull().references(() => aiAgents.id, { onDelete: "cascade" }),
+  title: text("title").notNull().default("New conversation"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+export const agentChatState = pgTable("agent_chat_state", {
+  agentId: uuid("agent_id").primaryKey().references(() => aiAgents.id, { onDelete: "cascade" }),
+  ownerId: text("owner_id").notNull().references(() => userProfiles.id, { onDelete: "cascade" }),
+  conversationId: uuid("conversation_id").references(() => agentConversations.id, { onDelete: "set null" }),
+  activeRunId: uuid("active_run_id"),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+});
+export const agentChatRuns = pgTable("agent_chat_runs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  requestId: uuid("request_id").notNull(),
+  ownerId: text("owner_id").notNull().references(() => userProfiles.id, { onDelete: "cascade" }),
+  agentId: uuid("agent_id").notNull().references(() => aiAgents.id, { onDelete: "cascade" }),
+  conversationId: uuid("conversation_id").notNull().references(() => agentConversations.id, { onDelete: "cascade" }),
+  prompt: text("prompt").notNull(), responseStyle: text("response_style").notNull(),
+  browserPreferred: boolean("browser_preferred").notNull().default(false),
+  agentSnapshot: jsonb("agent_snapshot").notNull(), status: text("status").notNull().default("running"),
+  startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, table => [unique().on(table.ownerId, table.agentId, table.requestId)]);
+export const agentChatMessages = pgTable("agent_chat_messages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  position: bigint("position", { mode: "bigint" }).generatedAlwaysAsIdentity().unique(),
+  ownerId: text("owner_id").notNull().references(() => userProfiles.id, { onDelete: "cascade" }),
+  agentId: uuid("agent_id").notNull().references(() => aiAgents.id, { onDelete: "cascade" }),
+  conversationId: uuid("conversation_id").notNull().references(() => agentConversations.id, { onDelete: "cascade" }),
+  runId: uuid("run_id").notNull().references(() => agentChatRuns.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), content: text("content").notNull().default(""), status: text("status").notNull(),
+  metadata: jsonb("metadata").notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [unique().on(table.runId, table.role), index("agent_chat_history_idx").on(table.ownerId, table.agentId, table.position.desc()), index("agent_chat_context_idx").on(table.conversationId, table.position.desc())]);
