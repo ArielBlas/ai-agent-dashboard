@@ -45,6 +45,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const metadata:MessageMetadata={responseStyle:input.responseStyle};
     let emitSources: ((event: ChatStreamEvent) => void) | undefined;
     function record(event:ChatStreamEvent){
+      if(event.type==="widget_proposal")metadata.widgetProposals=[...(metadata.widgetProposals||[]).filter(item=>item.id!==event.proposal.id),event.proposal];
       if(event.type==="sources")metadata.sources=[...new Map([...(metadata.sources||[]),...event.sources].map(source=>[source.url,source])).values()].slice(0,16);
       if(event.type==="app_card")metadata.appCards=[...(metadata.appCards||[]).filter(card=>card.id!==event.card.id),event.card];
       // Live-view URLs and pending approval capabilities are deliberately ephemeral.
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       emitSources?.(event);
     }
     const context=await savedContext(userId,agent.id,run.conversationId,input.prompt);
-    const prepared = await prepareAgentRun(userId, agent, {...input,messages:context}, signal, { onUsage:usage=>{metadata.usage=usage;},onSources: sources => record({ type: "sources", sources }), onBrowser: browser => record({ type: "browser", browser }), onBrowserApproval: approval => record({ type: "browser_approval", approval }),onAppCard:card=>record({type:"app_card",card}),onAppApproval:approval=>record({type:"app_approval",approval}) });
+    const prepared = await prepareAgentRun(userId, agent, {...input,messages:context}, signal, { widgets:{runId:run.runId,onProposal:proposal=>record({type:"widget_proposal",proposal})},onUsage:usage=>{metadata.usage=usage;},onSources: sources => record({ type: "sources", sources }), onBrowser: browser => record({ type: "browser", browser }), onBrowserApproval: approval => record({ type: "browser_approval", approval }),onAppCard:card=>record({type:"app_card",card}),onAppApproval:approval=>record({type:"app_approval",approval}) });
     metadata.provider=prepared.provider;metadata.model=prepared.model;
     const encoder = new TextEncoder(); let disconnected = false;
     const body = new ReadableStream<Uint8Array>({

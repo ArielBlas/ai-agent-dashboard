@@ -18,12 +18,13 @@
     "db:migrate:agents": "node scripts/migrate-agents.mjs",
     "test:agents": "node scripts/agent-smoke.mjs",
     "db:migrate:runtime": "node scripts/migrate-agent-runtime.mjs",
-    "test:runtime": "node --conditions=react-server --import tsx --test tests/agent-runtime.test.ts tests/browser-runtime.test.ts tests/app-tools.test.ts tests/chat-history.test.ts",
+    "test:runtime": "node --conditions=react-server --import tsx --test tests/agent-runtime.test.ts tests/browser-runtime.test.ts tests/app-tools.test.ts tests/chat-history.test.ts tests/widgets.test.ts",
     "test:browser:db": "node --conditions=react-server --import tsx scripts/browser-store-smoke.ts",
     "test:apps:db": "node --conditions=react-server --import tsx scripts/apps-store-smoke.ts",
     "test:apps:connect": "node --conditions=react-server --import tsx scripts/apps-connect-smoke.ts",
     "test:chat:db": "node --conditions=react-server --import tsx scripts/chat-store-smoke.ts",
-    "test:chat:api": "node scripts/chat-api-smoke.mjs"
+    "test:chat:api": "node scripts/chat-api-smoke.mjs",
+    "test:widgets:db": "node --conditions=react-server --import tsx scripts/widgets-store-smoke.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.120",

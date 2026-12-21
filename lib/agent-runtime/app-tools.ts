@@ -9,7 +9,7 @@ import type { AppProvider,AppApprovalStore,AppCard,AppApproval,AppToolDefinition
 import { appResult,appResponseFailed } from "@/lib/apps/result";
 import type { AgentRunContext } from "./integrations";
 import { AgentRuntimeError } from "./errors";
-export type AppToolDependencies={provider:AppProvider;approvals:AppApprovalStore;onCard?:(card:AppCard)=>void;onApproval?:(approval:AppApproval)=>void;pollMs?:number};
+export type AppToolDependencies={readOnly?:boolean;provider:AppProvider;approvals:AppApprovalStore;onCard?:(card:AppCard)=>void;onApproval?:(approval:AppApproval)=>void;pollMs?:number};
 export function createAppTools(context:AgentRunContext,deps:AppToolDependencies) {
   const runId=randomUUID();const discovered=new Map<string,AppToolDefinition>();const executed=new Set<string>();
   let operationCount=0;let closed=false;let pendingApprovals=false;
@@ -45,6 +45,7 @@ export function createAppTools(context:AgentRunContext,deps:AppToolDependencies)
     }),
     make("execute_app_tool","Execute a tool previously discovered for this app using a JSON object string matching its schema. Re-verifies the connected account. Writes/unknown actions require an in-chat user approval. Never auto-retry a write after a failure or uncertain outcome. Returns structured real results.",{appId,toolSlug:z.string().min(1).max(180),argumentsJson:z.string().max(12_000)},async input=>{
       const id=input.appId as AppId;const def=discovered.get(`${id}:${input.toolSlug}`);if(!def)throw new AgentRuntimeError("TOOL_NOT_DISCOVERED","Find this app tool and its schema before running it.",400);
+      if(deps.readOnly&&!def.readOnly)throw new AgentRuntimeError("READ_ONLY_TASK","Scheduled widget refreshes cannot perform writes or unknown actions.",403);
       const account=await verify(id);if(!account)return {status:"connection_required",appId:id};
       let args:Record<string,unknown>;try{args=JSON.parse(input.argumentsJson as string);}catch{throw new AgentRuntimeError("INVALID_TOOL_INPUT","Tool arguments must be a JSON object.",400);}
       if(!args||Array.isArray(args)||typeof args!=="object")throw new AgentRuntimeError("INVALID_TOOL_INPUT","Use a JSON object for tool arguments.",400);

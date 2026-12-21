@@ -2,6 +2,7 @@ import type { AppCard } from "@/lib/apps/contracts";
 import type { BrowserState,ChatSource } from "@/lib/agent-runtime/contracts";
 export type ChatUsage = { requests:number; inputTokens:number; outputTokens:number; totalTokens:number };
 export type MessageMetadata = {
+  widgetProposals?:import("@/lib/widgets/contracts").WidgetProposal[];
   provider?:string; model?:string; responseStyle?:"concise"|"detailed";
   sources?:ChatSource[]; appCards?:AppCard[]; browser?:Omit<BrowserState,"liveUrl">;
   usage?:ChatUsage; error?:{code:string;message:string};
