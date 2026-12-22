@@ -32,3 +32,13 @@ export type WidgetSchedule=z.infer<typeof scheduleSchema>;
 export const sizeLayouts={small:{metricLimit:1,itemLimit:3,chartHeight:80},medium:{metricLimit:3,itemLimit:5,chartHeight:124},large:{metricLimit:6,itemLimit:20,chartHeight:180}} as const;
 export type WidgetRecord={id:string;agentId:string;dashboardId:string;data:WidgetData;design:WidgetDesign;size:WidgetSize;layouts:typeof sizeLayouts;schedule:WidgetSchedule;scheduleStatus:string;refreshStatus:string;error:string|null;dataUpdatedAt:string;updatedAt:string;version:number};
 export type WidgetProposal={id:string;agentId:string;status:"suggested"|"accepted"|"designed"|"applied"|"dismissed";data:WidgetData;schedule:WidgetSchedule;designs:WidgetDesign[];targetWidgetId:string|null;widgetId:string|null;expectedVersion:number|null;removed:boolean};
+// Historical chat snapshots must not roll a reviewed card back to an earlier phase.
+export function reconcileProposal(current:WidgetProposal,incoming:WidgetProposal):WidgetProposal {
+  if(current.id!==incoming.id)return incoming;
+  const rank={suggested:0,accepted:1,designed:2,dismissed:3,applied:3};
+  if(rank[incoming.status]<rank[current.status])return current;
+  if((current.status==="applied"||current.status==="dismissed")&&incoming.status!==current.status)return current;
+  if(current.removed&&!incoming.removed)return current;
+  return incoming;
+}
+export type WidgetRefreshRun={id:string;widgetId:string;title:string;status:string;startedAt:string;finishedAt:string|null;error:string|null};

@@ -925,11 +925,11 @@ a:focus-visible, button:focus-visible { outline: 3px solid #8097ff; outline-offs
 .wg-dialog-actions button { padding:10px 15px; border-radius:8px; border:1px solid #e5eaf3; font-size:12px; cursor:pointer; }
 .wg-dialog-actions .wg-danger { background:#d44a5b; color:white; border-color:#d44a5b; }
 .wg-loading { color:#96a3bb; font-size:13px; padding:45px; text-align:center; border:1px dashed #dfe6f3; border-radius:16px; }
-.wg-agent-section { flex-shrink:0; padding:14px 24px 12px; background:#f8faff; border-bottom:1px solid #eaf0f9; }
-.wg-strip-heading { display:flex; justify-content:space-between; align-items:center; color:#8b9ab6; font-size:9px; margin-bottom:10px; letter-spacing:.09em; }
+.wg-agent-section { flex-shrink:0; padding:10px 20px 8px; background:#f8faff; border-bottom:1px solid #eaf0f9; }
+.wg-strip-heading { display:flex; justify-content:space-between; align-items:center; color:#8b9ab6; font-size:9px; margin-bottom:8px; letter-spacing:.09em; }
 .wg-strip-heading > span { display:flex; align-items:center; gap:6px; font-weight:650; }
 .wg-strip-heading small { font-size:9px; letter-spacing:0; color:#a0acc1; }
-.wg-strip { display:flex; align-items:flex-start; gap:13px; overflow-x:auto; overflow-y:auto; max-height:270px; scrollbar-width:thin; padding-bottom:5px; scroll-snap-type:x proximity; }
+.wg-strip { display:flex; align-items:flex-start; gap:13px; overflow-x:auto; overflow-y:auto; max-height:140px; scrollbar-width:thin; padding-bottom:5px; scroll-snap-type:x proximity; }
 .wg-strip .wg-card { flex-shrink:0; scroll-snap-align:start; border-radius:13px; }
 .wg-strip .wg-card-small { width:225px; }
 .wg-strip .wg-card-medium { width:315px; }
@@ -977,4 +977,42 @@ a:focus-visible, button:focus-visible { outline: 3px solid #8097ff; outline-offs
 .wg-preview .wg-decoration { display:none; }
 @media(min-width:1500px) { .wg-grid .wg-card-small { grid-column:span 1; } .wg-grid .wg-card-medium { grid-column:span 2; } .wg-grid .wg-card-large { grid-column:span 4; } }
 @media(max-width:900px) { .wg-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; } .wg-grid .wg-card-small,.wg-grid .wg-card-medium { grid-column:span 1; } .wg-grid .wg-card-large { grid-column:span 2; } }
-@media(max-width:600px) { .wg-board { padding:8px 0 25px; } .wg-board-heading h1 { font-size:22px; } .wg-grid { grid-template-columns:minmax(0,1fr); } .wg-grid .wg-card { grid-column:span 1; } .wg-design-options { grid-template-columns:1fr; } .wg-agent-section { padding:10px 15px; } .wg-strip { max-height:215px; } .wg-proposal { padding:15px; } .wg-strip .wg-card-large { width:340px; } }
+@media(max-width:600px) { .wg-board { padding:8px 0 25px; } .wg-board-heading h1 { font-size:22px; } .wg-grid { grid-template-columns:minmax(0,1fr); } .wg-grid .wg-card { grid-column:span 1; } .wg-design-options { grid-template-columns:1fr; } .wg-agent-section { padding:10px 15px; } .wg-proposal { padding:15px; } .wg-strip .wg-card-large { width:340px; } }
+.wg-strip .wg-compact .wg-visual { padding:8px 10px; }
+.wg-compact .wg-icon { width:22px; height:22px; border-radius:8px; }
+.wg-compact .wg-icon svg { width:13px; height:13px; }
+.wg-strip .wg-compact .wg-heading h3 { font-size:11px; }
+.wg-compact .wg-eyebrow { display:none; }
+.wg-compact .wg-chart { padding-top:0; padding-bottom:10px; margin-top:5px; }
+.wg-compact .wg-bar-column small { bottom:-11px; font-size:6px; }
+.wg-compact .wg-metrics { margin-top:13px; }
+.wg-strip .wg-compact .wg-metrics strong { font-size:23px; }
+.wg-compact .wg-metrics small { margin-bottom:3px; font-size:9px; }
+.wg-compact .wg-metrics > div > span { margin-top:5px; padding:0; font-size:8px; background:none; }
+.wg-compact .wg-card-toolbar { padding:3px 8px; }
+.wg-compact .wg-status { padding:0 8px 6px; font-size:8px; }
+.wg-compact .wg-items { gap:5px; margin-top:10px; }
+.wg-compact .wg-items strong { font-size:10px; }
+.wg-compact .wg-summary { font-size:10px; line-height:1.6; margin-top:10px; }
+.wg-scheduled-task { display:flex; gap:9px; align-items:center; padding:10px 0; color:#8d9db6; }
+.wg-scheduled-task > div { min-width:0; }
+.wg-scheduled-task strong,.wg-update-history strong { display:block; font-size:11px; color:#667b9b; font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wg-scheduled-task small,.wg-update-history small { display:block; font-size:9px; color:#9aa8bf; margin-top:4px; }
+.wg-update-history { border-top:1px solid #edf1f8; padding-top:8px; margin-top:8px; max-height:210px; overflow:auto; }
+.wg-update-history > div { display:flex; gap:9px; align-items:center; padding:8px 0; }
+.wg-update-history > div > div { min-width:0; flex:1; }
+.wg-update-history > div > span:last-child { font-size:9px; color:#98a8be; }
+.wg-history-icon { color:#94adbc; }
+.wg-history-icon.error,.wg-history-icon.interrupted { color:#c49965; }
+.wg-history-icon.complete { color:#7aa99a; }
+.wg-strip-toggle { display:flex; align-items:center; gap:6px; font-size:9px; letter-spacing:.09em; font-weight:650; color:#8b9ab6; cursor:pointer; }
+
+
+
+
+
+.wg-compact .wg-sizes button { width:20px; height:18px; }
+.wg-compact .wg-card-actions button { padding:4px; }
+.wg-edit-context { display:flex; align-items:center; gap:7px; margin:0 0 8px; padding:6px 9px; border-radius:7px; color:#5e76af; background:#f0f4ff; font-size:10px; }
+.wg-edit-context > span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wg-edit-context button { padding:3px; cursor:pointer; }

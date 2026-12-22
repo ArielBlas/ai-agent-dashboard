@@ -26,6 +26,10 @@ Claude, Codex, ChatGPT, Cursor, Kimi and Gemini choices currently save a prefere
 
 `runner.ts` creates an isolated agent per request. Tracing is disabled, provider storage is disabled where supported, output is capped at 8,192 tokens. App-enabled runs allow 12 turns; browser-enabled runs allow 24 turns. Fully disabled app/browser runs retain four turns. The authenticated, same-origin chat endpoint accepts a request UUID, prompt (up to 6,000 characters), response style and optional browser preference; it builds context from completed owner-scoped database turns (up to 38 prior messages/60,000 total characters), with a four-minute chat timeout and two simultaneous runs per user/process. Stop/disconnect propagates cancellation. Only metadata, assistant text, cited sources, scoped browser/app status/approval events, completion and sanitized errors reach the client; SDK/tool/reasoning events stay on the server.
 
+## Widgets
+
+Authenticated chat runs expose structured widget suggestion, inspection and design tools. The user approves a proposal and selects one of two model-generated designs before records/schedules are created; all three size variants are persisted with Medium as the default. Shared dashboard/chat widgets support resizing, deletion, and reviewed edits through chat. Cloudhike Jobs refreshes data through a signed, idempotent read-only worker and retains previous data on failure. See [WIDGETS_SETUP.md](WIDGETS_SETUP.md) for endpoints, deployment settings and tests.
+
 ## Default basic tools
 
 Every tool-capable model receives Calculator and Date & Time automatically. Calculator uses a bounded arithmetic parser (no JavaScript execution), supporting parentheses, +, -, *, /, remainder % and exponent ^; floating point results are rounded to 15 significant digits. Date & Time supports IANA timezones and defaults to UTC through agent instructions when the user's zone is unknown. These read-only tools need no external account connection. Models without tool support receive neither tool.

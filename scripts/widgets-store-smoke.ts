@@ -21,7 +21,7 @@ async function main(){
     await assert.rejects(store.getProposal(owners[1],proposal.id),{code:"WIDGET_PROPOSAL_NOT_FOUND"});
     await store.decideProposal(owners[0],proposal.id,"accept");await store.designProposal(owners[0],agent.id,proposal.id,designs);
     const [a,b]=await Promise.all([store.selectDesign(owners[0],proposal.id,0),store.selectDesign(owners[0],proposal.id,0)]);
-    assert.equal(a.id,b.id);assert.equal(a.size,"medium");assert.deepEqual(Object.keys(a.layouts),["small","medium","large"]);
+    assert.equal(a.id,b.id);assert.equal(a.size,"medium");assert.deepEqual(Object.keys(a.layouts).sort(),["large","medium","small"]);
     assert.equal((await store.listWidgets(owners[0],agent.id)).length,1);assert.equal((await store.listWidgets(owners[0],undefined,String(dashboard.id)))[0].id,a.id);assert.equal((await store.listWidgets(owners[1])).length,0);
     await assert.rejects(store.resizeWidget(owners[1],a.id,"large"),{code:"WIDGET_NOT_FOUND"});
     assert.equal((await store.resizeWidget(owners[0],a.id,"small")).size,"small");assert.equal((await store.resizeWidget(owners[0],a.id,"large")).size,"large");

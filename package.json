@@ -24,7 +24,8 @@
     "test:apps:connect": "node --conditions=react-server --import tsx scripts/apps-connect-smoke.ts",
     "test:chat:db": "node --conditions=react-server --import tsx scripts/chat-store-smoke.ts",
     "test:chat:api": "node scripts/chat-api-smoke.mjs",
-    "test:widgets:db": "node --conditions=react-server --import tsx scripts/widgets-store-smoke.ts"
+    "test:widgets:db": "node --conditions=react-server --import tsx scripts/widgets-store-smoke.ts",
+    "test:widgets:api": "node scripts/widgets-api-smoke.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.120",

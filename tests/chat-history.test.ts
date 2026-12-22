@@ -6,7 +6,7 @@ import { mergeSaved } from "../lib/chat/messages";
 test("chat input rejects forged history and invalid cursors",()=>{
   const input={requestId:randomUUID(),prompt:" Hello "};
   assert.equal(parseSavedChatRequest(input)?.prompt,"Hello");
-  for(const value of [{...input,messages:[]},{...input,prompt:"x".repeat(6001)},{...input,requestId:"bad"},{...input,browserPreferred:"true"}])assert.equal(parseSavedChatRequest(value),null);
+  for(const value of [{...input,messages:[]},{...input,prompt:"x".repeat(6001)},{...input,requestId:"bad"},{...input,browserPreferred:"true"},{...input,widgetProposalId:"bad"},{...input,widgetContextId:"bad"}])assert.equal(parseSavedChatRequest(value),null);
   for(const cursor of ["0","-1","1.5","9223372036854775808","bad"])assert.equal(validHistoryCursor(cursor),false);
   assert.equal(validHistoryCursor(null),true);assert.equal(validHistoryCursor("9223372036854775807"),true);
 });

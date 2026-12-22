@@ -88,7 +88,7 @@ try {
   const chat = await request(`/dashboard/agents/${saved.id}`, { cookie: a.cookie });
   assert.equal(chat.status, 200);
   const chatHtml = await chat.text();
-  for (const expected of ["Luna test agent", "Ask before making assumptions.", "Cloud browser", "Schedule history", "Open larger view", "Send prompt", "Setup required", "claude"]) assert.ok(chatHtml.includes(expected), `Chat is missing ${expected}`);
+  for (const expected of ["Luna test agent", "Ask before making assumptions.", "Cloud browser", "Widget updates", "Open larger view", "Send prompt", "Setup required", "claude"]) assert.ok(chatHtml.includes(expected), `Chat is missing ${expected}`);
   assert.ok(!chatHtml.includes("Preview conversation"), "Saved agents must not receive demo replies");
   const chatPath = `/api/agents/${saved.id}/chat`;
   const prompt = { requestId: randomUUID(), prompt: "Hello" };

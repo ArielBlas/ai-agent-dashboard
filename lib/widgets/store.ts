@@ -10,7 +10,7 @@ export function widgetDto(row:Row):WidgetRecord {
 }
 function proposalDto(row:Row):WidgetProposal{return {id:String(row.id),agentId:String(row.agent_id),status:row.status as WidgetProposal["status"],data:row.data as WidgetData,schedule:row.schedule as WidgetSchedule,designs:row.designs as WidgetDesign[],targetWidgetId:row.target_widget_id as string|null,widgetId:row.widget_id as string|null,expectedVersion:row.expected_version as number|null,removed:row.removed===true};}
 export async function listWidgets(owner:string,agentId?:string,dashboardId?:string){
-  const rows=await db.execute(sql`SELECT * FROM widgets WHERE owner_id=${owner} AND deleted_at IS NULL ${agentId?sql`AND agent_id=${agentId}::uuid`:sql``} ${dashboardId?sql`AND dashboard_id=${dashboardId}::uuid`:sql``} ORDER BY updated_at DESC,id`);
+  const rows=await db.execute(sql`SELECT * FROM widgets WHERE owner_id=${owner} AND deleted_at IS NULL ${agentId?sql`AND agent_id=${agentId}::uuid`:sql``} ${dashboardId?sql`AND dashboard_id=${dashboardId}::uuid`:sql``} ORDER BY created_at DESC,id`);
   return rows.map(widgetDto);
 }
 export async function getWidget(owner:string,id:string,agentId?:string){
@@ -33,7 +33,7 @@ export async function proposeWidget(owner:string,agentId:string,chatRunId:string
 }
 export async function decideProposal(owner:string,id:string,decision:"accept"|"dismiss"){
   await getProposal(owner,id);
-  await db.execute(sql`UPDATE widget_proposals SET status=${decision==="accept"?"accepted":"dismissed"} WHERE id=${id}::uuid AND owner_id=${owner} AND status='suggested'`);
+  await db.execute(sql`UPDATE widget_proposals SET status=${decision==="accept"?"accepted":"dismissed"} WHERE id=${id}::uuid AND owner_id=${owner} AND ${decision==="accept"?sql`status='suggested'`:sql`status IN ('suggested','accepted','designed')`}`);
   return getProposal(owner,id);
 }
 export async function designProposal(owner:string,agentId:string,id:string,designs:WidgetDesign[]){
@@ -68,4 +68,8 @@ export async function resizeWidget(owner:string,id:string,size:WidgetSize){
 export async function deleteWidget(owner:string,id:string){
   // Tombstones stop delayed schedule deliveries and prevent old cards from recreating widgets.
   await db.execute(sql`UPDATE widgets SET deleted_at=now(),schedule_status='off',updated_at=now() WHERE id=${id}::uuid AND owner_id=${owner} AND deleted_at IS NULL`);
+}
+export async function listRefreshHistory(owner:string,agentId?:string,dashboardId?:string){
+  const rows=await db.execute(sql`SELECT r.*,w.data->>'title' AS title FROM widget_refresh_runs r JOIN widgets w ON w.id=r.widget_id WHERE w.owner_id=${owner} AND w.deleted_at IS NULL ${agentId?sql`AND w.agent_id=${agentId}::uuid`:sql``} ${dashboardId?sql`AND w.dashboard_id=${dashboardId}::uuid`:sql``} ORDER BY r.started_at DESC LIMIT 10`);
+  return rows.map(row=>({id:String(row.id),widgetId:String(row.widget_id),title:String(row.title),status:String(row.status),startedAt:new Date(String(row.started_at)).toISOString(),finishedAt:row.finished_at?new Date(String(row.finished_at)).toISOString():null,error:row.error as string|null}));
 }

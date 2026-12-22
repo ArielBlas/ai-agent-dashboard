@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS widgets (
  refresh_run_id text,
  error text,
  version integer NOT NULL DEFAULT 1,
+ created_at timestamptz NOT NULL DEFAULT now(),
  data_updated_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),
  deleted_at timestamptz
@@ -45,3 +46,10 @@ CREATE TABLE IF NOT EXISTS widget_refresh_runs (
  finished_at timestamptz,
  error text
 );
+
+CREATE INDEX IF NOT EXISTS widget_refresh_history_idx ON widget_refresh_runs(widget_id,started_at DESC);
+
+ALTER TABLE widgets ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+
+ALTER TABLE agent_chat_runs ADD COLUMN IF NOT EXISTS widget_proposal_id uuid;
+ALTER TABLE agent_chat_runs ADD COLUMN IF NOT EXISTS widget_context_id uuid;

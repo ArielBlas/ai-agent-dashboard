@@ -8,6 +8,7 @@ import { prepareAgentRun } from "@/lib/agent-runtime/runner";
 import { BROWSER_RUN_MS } from "@/lib/agent-runtime/browser/config";
 import { parseSavedChatRequest, type MessageMetadata } from "@/lib/chat/contracts";
 import { beginChatRun, runMessages, saveAssistant, savedContext } from "@/lib/chat/history";
+import { getProposal,getWidget } from "@/lib/widgets/store";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 const active = new Map<string, number>();
@@ -40,6 +41,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const run=await beginChatRun(userId,agent,input);
     if(run.replay){release();return json({replay:true,messages:run.messages,status:run.status});}
     saved={userId,runId:run.runId};
+    let widgetContext="";
+    if(input.widgetProposalId){const proposal=await getProposal(userId,input.widgetProposalId,agent.id);if(!["accepted","designed"].includes(proposal.status))throw new AgentRuntimeError("WIDGET_CONSENT_REQUIRED","Approve this widget suggestion using its review card first.",409);widgetContext=`Approved widget suggestion ${proposal.id}. Inspect it and use design_widget to generate exactly two options. Do not create another suggestion.`;}
+    if(input.widgetContextId){const widget=await getWidget(userId,input.widgetContextId,agent.id);widgetContext+=`\nThe user selected widget ${widget.id} (${JSON.stringify(widget.data.title)}) to edit. Inspect it and preserve unrequested settings. Propose edits for review; do not apply them directly.`;}
     const controller = new AbortController();
     const signal = AbortSignal.any([request.signal, controller.signal, AbortSignal.timeout(BROWSER_RUN_MS)]);
     const metadata:MessageMetadata={responseStyle:input.responseStyle};
@@ -53,6 +57,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       emitSources?.(event);
     }
     const context=await savedContext(userId,agent.id,run.conversationId,input.prompt);
+    if(widgetContext)context[context.length-1]={role:"user",content:input.prompt+"\nApplication widget context:\n"+widgetContext};
     const prepared = await prepareAgentRun(userId, agent, {...input,messages:context}, signal, { widgets:{runId:run.runId,onProposal:proposal=>record({type:"widget_proposal",proposal})},onUsage:usage=>{metadata.usage=usage;},onSources: sources => record({ type: "sources", sources }), onBrowser: browser => record({ type: "browser", browser }), onBrowserApproval: approval => record({ type: "browser_approval", approval }),onAppCard:card=>record({type:"app_card",card}),onAppApproval:approval=>record({type:"app_approval",approval}) });
     metadata.provider=prepared.provider;metadata.model=prepared.model;
     const encoder = new TextEncoder(); let disconnected = false;
