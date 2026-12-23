@@ -16,6 +16,9 @@ import { resolveAgentModel, type ModelConnectionStore } from "./providers";
 export type AgentRuntimeDependencies = {
   widgets?: WidgetToolOptions;
   readOnly?:boolean;
+  unattended?:boolean;
+  onAttention?:(reason:string)=>void;
+  scheduling?:{runId:string;timezone:string;onSchedule?:(task:import("@/lib/scheduling/contracts").TaskRecord)=>void};
   connections?: ModelConnectionStore;
   integrations?: AgentIntegrationRegistry;
   onUsage?: (usage:import("@/lib/chat/contracts").ChatUsage)=>void;
@@ -54,19 +57,20 @@ export async function prepareAgentRun(userId: string, agent: AgentDetails, input
     }
     if (resolved.capabilities.tools && dependencies.browser !== null && (dependencies.browser || browserConfigured())) {
       const config = dependencies.browser || { store: (await import("./browser/store")).browserStore, factory: (await import("./browser/driver")).createBrowserbaseDriver, projectId: process.env.BROWSERBASE_PROJECT_ID! };
-      browser = createBrowserTools(context, { ...config, onState: dependencies.onBrowser ?? config.onState, onApproval: dependencies.onBrowserApproval ?? config.onApproval });
+      browser = createBrowserTools(context, { ...config, onState: dependencies.onBrowser ?? config.onState, onApproval: dependencies.onBrowserApproval ?? config.onApproval,unattended:dependencies.unattended??config.unattended,onAttention:dependencies.onAttention??config.onAttention });
     }
     const basic = resolved.capabilities.tools ? createBasicTools(context, dependencies.onSources, dependencies.search) : { tools: [], capabilities: [] };
     const widgets=dependencies.widgets ? (await import("./widget-tools")).createWidgetTools(context,dependencies.widgets) : [];
-    const capabilities = [...basic.capabilities, ...integration.capabilities, ...(browser?.capabilities || []),...(appTools?.capabilities||[]),...widgets.map(item=>item.name)];
+    const scheduleTools=dependencies.scheduling?(await import("./schedule-tools")).createScheduleTools(context,dependencies.scheduling):[];
+    const capabilities = [...basic.capabilities, ...integration.capabilities, ...(browser?.capabilities || []),...(appTools?.capabilities||[]),...widgets.map(item=>item.name),...scheduleTools.map(item=>item.name)];
     const instructions = buildAgentInstructions(agent, capabilities, input.responseStyle) + (input.browserPreferred && browser ? "\nThe user selected Browser for this request. Prefer the browser for the requested task; this does not pre-approve any click or form edit." : "");
-    const runtimeAgent = new Agent<AgentRunContext>({ name: agent.name, instructions, model: resolved.model, modelSettings: resolved.settings, tools: [...basic.tools, ...integration.tools, ...(browser?.tools || []),...(appTools?.tools||[]),...widgets] });
+    const runtimeAgent = new Agent<AgentRunContext>({ name: agent.name, instructions, model: resolved.model, modelSettings: resolved.settings, tools: [...basic.tools, ...integration.tools, ...(browser?.tools || []),...(appTools?.tools||[]),...widgets,...scheduleTools] });
     const runner = new Runner({ tracingDisabled: true, traceIncludeSensitiveData: false });
     const history: AgentInputItem[] = input.messages.map(message => message.role === "user" ? { role: "user", content: message.content } : { role: "assistant", status: "completed", content: [{ type: "output_text", text: message.content }] });
     return {
       provider: resolved.provider, model: resolved.modelId, tools: capabilities, close,
       async *text() {
-        const result = await runner.run(runtimeAgent, history, { stream: true, maxTurns: browser ? BROWSER_MAX_TURNS : appTools || widgets.length ? 12 : 4, signal, context });
+        const result = await runner.run(runtimeAgent, history, { stream: true, maxTurns: browser ? BROWSER_MAX_TURNS : appTools || widgets.length || scheduleTools.length ? 12 : 4, signal, context });
         // Attach a handler immediately, then still await completion on every exit path.
         void result.completed.catch(() => {});
         let hasText = false;

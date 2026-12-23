@@ -22,7 +22,7 @@ export const designSchema = z.object({
 }).strict();
 export const designsSchema=z.array(designSchema).length(2).refine(value=>value[0].style!==value[1].style,"Provide two distinct layouts.");
 export const scheduleSchema=z.object({
-  frequency:z.enum(["none","hourly","daily","weekly"]),
+  frequency:z.enum(["none","once","hourly","twice_daily","daily","weekly","monthly"]),
   timezone:z.string().max(80).refine(value=>{try{new Intl.DateTimeFormat("en",{timeZone:value});return true;}catch{return false;}},"Use an IANA timezone."),
   prompt:z.string().max(3000),
 }).strict().refine(value=>value.frequency==="none"||value.prompt.trim().length>0,"A refresh task is required.");

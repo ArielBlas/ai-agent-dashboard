@@ -58,6 +58,7 @@ export function createBrowserTools(context: AgentRunContext, dependencies: Brows
     return url;
   }
   async function approve(description: string, url: string) {
+    if(dependencies.unattended){dependencies.onAttention?.("This browser step needs a person to approve an action or complete login. Open the agent chat to review it.");return false;}
     if (!dependencies.onApproval || !lease) return false;
     if (description.length > 4000) throw new AgentRuntimeError("ACTION_TOO_LARGE", "This action is too large to review safely. Complete it manually in Live View.", 400);
     const request = await dependencies.store.requestApproval(context.userId, context.agentId, lease.id, description, displayBrowserUrl(url));
