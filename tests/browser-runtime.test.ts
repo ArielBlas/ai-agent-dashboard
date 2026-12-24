@@ -122,3 +122,12 @@ test("sessionStorage logins are backed up per origin without overwriting a fresh
   runInNewContext(`(${restoreSessionStorage.toString()})(${JSON.stringify(LOGIN_STORAGE_KEY)})`,sandbox);
   assert.equal(sessionStorage.getItem("login"),"new-token");
 });
+test("unattended Browserbase runs read pages, preserve context and flag actions for review without clicking",async()=>{
+  const f=fixture();const attention:string[]=[];f.browser.unattended=true;f.browser.onAttention=reason=>attention.push(reason);
+  const model=new ScriptedModel([navigate(),modelResponse([functionCall("browser_read",{instruction:"Read the page"},{callId:"read"})]),observe(),act(),answer()]);
+  await collect(await prepare(model,f.browser));assert.equal(f.log.launches,1);assert.equal(f.log.reads,1);assert.equal(f.log.acts,0);assert.equal(f.log.approvals,0);assert.equal(f.log.closes,1);assert.equal(attention.length,1);assert.deepEqual(f.log.released,[true]);
+});
+test("unattended browser failures are reported for review without leaking upstream exceptions",async()=>{
+  const f=fixture();const original=f.browser.factory;const reasons:string[]=[];f.browser.unattended=true;f.browser.onAttention=reason=>reasons.push(reason);f.browser.factory=async(...args)=>({...await original(...args),read:async()=>{throw new Error('private upstream credential');}});
+  await collect(await prepare(new ScriptedModel([navigate(),modelResponse([functionCall('browser_read',{instruction:'Read the page'},{callId:'read-failed'})]),answer()]),f.browser));assert.equal(reasons.length,1);assert.doesNotMatch(reasons.join(),/private upstream/);assert.equal(f.log.closes,1);
+});

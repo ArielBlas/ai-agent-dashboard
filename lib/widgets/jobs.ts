@@ -10,6 +10,6 @@ export async function syncWidgetSchedule(owner:string,id:string){
   return getWidget(owner,id);
 }
 export async function stopWidgetSchedule(owner:string,id:string){
-  const rows=await db.execute(sql`UPDATE agent_scheduled_tasks SET enabled=false,status='paused',revision=revision+1 WHERE widget_id=${id}::uuid AND owner_id=${owner} RETURNING id`);
+  const rows=await db.execute(sql`UPDATE agent_scheduled_tasks SET enabled=false,status='paused',revision=revision+1,error='The associated widget was removed. Edit this task to choose another widget or save results in History only.' WHERE widget_id=${id}::uuid AND owner_id=${owner} RETURNING id`);
   for(const row of rows)await stopTaskBindings(owner,String(row.id));
 }

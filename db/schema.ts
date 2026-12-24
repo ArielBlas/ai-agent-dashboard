@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   pgTable,
+  uniqueIndex,
   integer,
   bigint,
   jsonb,
@@ -134,7 +135,7 @@ export const agentChatRuns = pgTable("agent_chat_runs", {
   conversationId: uuid("conversation_id").notNull().references(() => agentConversations.id, { onDelete: "cascade" }),
   prompt: text("prompt").notNull(), responseStyle: text("response_style").notNull(),
   browserPreferred: boolean("browser_preferred").notNull().default(false),
-  widgetProposalId:uuid("widget_proposal_id"),widgetContextId:uuid("widget_context_id"),
+  userTimezone:text("user_timezone"),widgetProposalId:uuid("widget_proposal_id"),widgetContextId:uuid("widget_context_id"),
   agentSnapshot: jsonb("agent_snapshot").notNull(), status: text("status").notNull().default("running"),
   startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -171,3 +172,12 @@ export const widgetRefreshRuns = pgTable("widget_refresh_runs", {
   id:text("id").primaryKey(),widgetId:uuid("widget_id").notNull().references(()=>widgets.id,{onDelete:"cascade"}),status:text("status").notNull().default("running"),
   startedAt:timestamp("started_at",{withTimezone:true}).notNull().defaultNow(),finishedAt:timestamp("finished_at",{withTimezone:true}),error:text("error"),
 },table=>[index("widget_refresh_history_idx").on(table.widgetId,table.startedAt.desc())]);
+
+
+export const agentScheduledTasks=pgTable("agent_scheduled_tasks",{
+ id:uuid("id").defaultRandom().primaryKey(),ownerId:text("owner_id").notNull().references(()=>userProfiles.id,{onDelete:"cascade"}),agentId:uuid("agent_id").notNull().references(()=>aiAgents.id,{onDelete:"cascade"}),widgetId:uuid("widget_id").references(()=>widgets.id,{onDelete:"cascade"}),
+ kind:text("kind").notNull(),chatRunId:uuid("chat_run_id").unique().references(()=>agentChatRuns.id,{onDelete:"set null"}),title:text("title").notNull(),prompt:text("prompt").notNull(),timing:jsonb("timing").notNull(),allowBrowser:boolean("allow_browser").notNull().default(false),enabled:boolean("enabled").notNull().default(false),status:text("status").notNull().default("draft"),confirmedAt:timestamp("confirmed_at",{withTimezone:true}),revision:integer("revision").notNull().default(1),bindings:jsonb("bindings").notNull().default([]),nextRunAt:timestamp("next_run_at",{withTimezone:true}),error:text("error"),leaseId:uuid("lease_id"),leaseExpiresAt:timestamp("lease_expires_at",{withTimezone:true}),syncLeaseId:uuid("sync_lease_id"),syncLeaseExpiresAt:timestamp("sync_lease_expires_at",{withTimezone:true}),onceClaimed:boolean("once_claimed").notNull().default(false),deletedAt:timestamp("deleted_at",{withTimezone:true}),createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("scheduled_tasks_owner_agent_idx").on(t.ownerId,t.agentId,t.createdAt.desc()),uniqueIndex("widget_task_unique").on(t.widgetId).where(sql`${t.kind}='widget' AND ${t.deletedAt} IS NULL`)]);
+export const agentTaskRuns=pgTable("agent_task_runs",{
+ occurrenceKey:text("occurrence_key"),id:text("id").primaryKey(),taskId:uuid("task_id").notNull().references(()=>agentScheduledTasks.id,{onDelete:"cascade"}),revision:integer("revision").notNull(),status:text("status").notNull().default("running"),startedAt:timestamp("started_at",{withTimezone:true}).notNull().defaultNow(),finishedAt:timestamp("finished_at",{withTimezone:true}),result:jsonb("result"),error:text("error"),
+},t=>[index("agent_task_history_idx").on(t.taskId,t.startedAt.desc()),uniqueIndex("task_occurrence_unique").on(t.taskId,t.revision,t.occurrenceKey)]);

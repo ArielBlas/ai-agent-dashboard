@@ -32,5 +32,13 @@ export function nextOccurrence(timing:TaskTiming,after=new Date()):Date|null{
 }
 export function cronSlots(timing:TaskTiming){
   const suffix=timing.frequency==="weekly"?`* * ${[...new Set(timing.weekdays)].sort().join(",")}`:timing.frequency==="monthly"?`${Number(timing.startDate.slice(8))} * *`:timing.frequency==="once"?`${Number(timing.startDate.slice(8))} ${Number(timing.startDate.slice(5,7))} *`:"* * *";
-  return [...new Set(timing.frequency==="twice_daily"?[timing.time,timing.secondTime]:[timing.time])].map(time=>{const [h,m]=time.split(":").map(Number);return `${m} ${timing.frequency==="hourly"?"*":h} ${suffix}`;});
+  const groups=new Map<number,number[]>();for(const time of [...new Set(timing.frequency==="twice_daily"?[timing.time,timing.secondTime]:[timing.time])]){const [h,m]=time.split(":").map(Number);groups.set(m,[...(groups.get(m)||[]),h]);}
+  return [...groups].map(([minute,hours])=>`${minute} ${timing.frequency==="hourly"?"*":hours.sort((a,b)=>a-b).join(",")} ${suffix}`);
+}
+export function occurrenceKey(timing:TaskTiming,now=new Date()){
+  const p=localParts(now,timing.timezone);if(timing.frequency==='once')return timing.startDate+'T'+timing.time;
+  if(timing.frequency==='hourly')return p.date+'T'+p.time.slice(0,3)+timing.time.slice(3);
+  const times=(timing.frequency==='twice_daily'?[timing.time,timing.secondTime]:[timing.time]).sort();
+  const selected=times.filter(time=>time<=p.time).at(-1);if(selected)return p.date+'T'+selected;
+  const previous=new Date(p.date+'T12:00:00Z');previous.setUTCDate(previous.getUTCDate()-1);return previous.toISOString().slice(0,10)+'T'+times.at(-1);
 }

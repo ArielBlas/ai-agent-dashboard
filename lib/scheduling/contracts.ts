@@ -4,10 +4,10 @@ export const frequencySchema=z.enum(["once","hourly","twice_daily","daily","week
 export const timingSchema=z.object({
   frequency:frequencySchema,
   timezone:timezoneSchema,
-  startDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD calendar date in the user timezone"),
   time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   secondTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  weekdays:z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  weekdays:z.array(z.number().int().min(0).max(6)).min(1).max(7).describe("Weekly days: 0 Sunday through 6 Saturday. Include [1] when not weekly."),
 }).strict().refine(value=>value.frequency!=="twice_daily"||value.time!==value.secondTime,"Choose two different update times.");
 export type TaskTiming=z.infer<typeof timingSchema>;
 export const taskInputSchema=z.object({title:z.string().trim().min(1).max(100),prompt:z.string().trim().min(1).max(4000),timing:timingSchema,allowBrowser:z.boolean(),widgetId:z.string().uuid().nullable()}).strict();

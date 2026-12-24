@@ -79,7 +79,7 @@ export function createBrowserTools(context: AgentRunContext, dependencies: Brows
       context.signal.throwIfAborted();
       if (++operations > 32) return { error: "Browser operation limit reached. Return your findings and continue in a new message if needed." };
       try { return await run(args); }
-      catch (error) { context.signal.throwIfAborted(); if (error instanceof AgentRuntimeError) return { error: error.message }; return { error: "The browser operation failed. Re-read the page or explain the limitation; do not claim it succeeded." }; }
+      catch (error) { context.signal.throwIfAborted(); if(dependencies.unattended)dependencies.onAttention?.("The browser step could not be completed or verified. Review the task and its browser access."); if (error instanceof AgentRuntimeError) return { error: error.message }; return { error: "The browser operation failed. Re-read the page or explain the limitation; do not claim it succeeded." }; }
     }) });
   }
   const text = (maxLength: number) => z.string().min(1).max(maxLength);

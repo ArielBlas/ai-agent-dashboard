@@ -29,3 +29,6 @@ SELECT w.owner_id,w.agent_id,w.id,'widget',w.data->>'title',COALESCE(NULLIF(w.sc
  CASE WHEN w.schedule_id IS NOT NULL THEN jsonb_build_array(jsonb_build_object('id',w.schedule_id,'kind','schedule','legacy',true)) ELSE '[]'::jsonb END
 FROM widgets w WHERE w.deleted_at IS NULL AND w.schedule->>'frequency'<>'none'
 ON CONFLICT(widget_id) WHERE kind='widget' AND deleted_at IS NULL DO NOTHING;
+
+ALTER TABLE agent_task_runs ADD COLUMN IF NOT EXISTS occurrence_key text;
+CREATE UNIQUE INDEX IF NOT EXISTS task_occurrence_unique ON agent_task_runs(task_id,revision,occurrence_key);

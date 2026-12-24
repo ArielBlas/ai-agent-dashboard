@@ -30,6 +30,10 @@ Claude, Codex, ChatGPT, Cursor, Kimi and Gemini choices currently save a prefere
 
 Authenticated chat runs expose structured widget suggestion, inspection and design tools. The user approves a proposal and selects one of two model-generated designs before records/schedules are created; all three size variants are persisted with Medium as the default. Shared dashboard/chat widgets support resizing, deletion, and reviewed edits through chat. Cloudhike Jobs refreshes data through a signed, idempotent read-only worker and retains previous data on failure. See [WIDGETS_SETUP.md](WIDGETS_SETUP.md) for endpoints, deployment settings and tests.
 
+## Scheduling
+
+Authenticated chat includes `suggest_schedule` and `list_scheduled_tasks`. Suggestions are drafts; the user reviews an editable form and clicks Confirm before activation. CloudHike signed workers save results/history, use available read-only model/app/browser capabilities and update linked widgets. Revision, lease and occurrence guards cover pause/resume, edits and duplicate deliveries. New widget updates default to 08:00/18:00 in the browser timezone. Unattended steps requiring human approval report Needs review. See [SCHEDULING_SETUP.md](SCHEDULING_SETUP.md).
+
 ## Default basic tools
 
 Every tool-capable model receives Calculator and Date & Time automatically. Calculator uses a bounded arithmetic parser (no JavaScript execution), supporting parentheses, +, -, *, /, remainder % and exponent ^; floating point results are rounded to 15 significant digits. Date & Time supports IANA timezones and defaults to UTC through agent instructions when the user's zone is unknown. These read-only tools need no external account connection. Models without tool support receive neither tool.

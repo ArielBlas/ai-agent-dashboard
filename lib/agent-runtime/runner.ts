@@ -1,5 +1,6 @@
 import "server-only";
-import { Agent, Runner, type AgentInputItem } from "@openai/agents";
+import { Agent, Runner, tool, type AgentInputItem } from "@openai/agents";
+import { z } from "zod";
 import type { AgentDetails } from "@/lib/agent-options";
 import type { AgentChatInput, ChatSource, BrowserState, BrowserApproval } from "./contracts";
 import { browserConfigured, BROWSER_MAX_TURNS } from "./browser/config";
@@ -60,11 +61,12 @@ export async function prepareAgentRun(userId: string, agent: AgentDetails, input
       browser = createBrowserTools(context, { ...config, onState: dependencies.onBrowser ?? config.onState, onApproval: dependencies.onBrowserApproval ?? config.onApproval,unattended:dependencies.unattended??config.unattended,onAttention:dependencies.onAttention??config.onAttention });
     }
     const basic = resolved.capabilities.tools ? createBasicTools(context, dependencies.onSources, dependencies.search) : { tools: [], capabilities: [] };
-    const widgets=dependencies.widgets ? (await import("./widget-tools")).createWidgetTools(context,dependencies.widgets) : [];
-    const scheduleTools=dependencies.scheduling?(await import("./schedule-tools")).createScheduleTools(context,dependencies.scheduling):[];
-    const capabilities = [...basic.capabilities, ...integration.capabilities, ...(browser?.capabilities || []),...(appTools?.capabilities||[]),...widgets.map(item=>item.name),...scheduleTools.map(item=>item.name)];
+    const widgets=resolved.capabilities.tools&&dependencies.widgets ? (await import("./widget-tools")).createWidgetTools(context,dependencies.widgets) : [];
+    const scheduleTools=resolved.capabilities.tools&&dependencies.scheduling?(await import("./schedule-tools")).createScheduleTools(context,dependencies.scheduling):[];
+    const executionTools=dependencies.unattended?[tool({name:"report_task_issue",description:"Report that the scheduled task cannot be completed or verified because of missing access, unavailable tools, an error or a need for human review. Call this instead of claiming completion.",parameters:z.object({reason:z.string().min(1).max(800)}),execute:async({reason})=>{dependencies.onAttention?.(reason);return {status:"needs_review"};}})]:[];
+    const capabilities = [...basic.capabilities, ...integration.capabilities, ...(browser?.capabilities || []),...(appTools?.capabilities||[]),...widgets.map(item=>item.name),...scheduleTools.map(item=>item.name),...executionTools.map(item=>item.name)];
     const instructions = buildAgentInstructions(agent, capabilities, input.responseStyle) + (input.browserPreferred && browser ? "\nThe user selected Browser for this request. Prefer the browser for the requested task; this does not pre-approve any click or form edit." : "");
-    const runtimeAgent = new Agent<AgentRunContext>({ name: agent.name, instructions, model: resolved.model, modelSettings: resolved.settings, tools: [...basic.tools, ...integration.tools, ...(browser?.tools || []),...(appTools?.tools||[]),...widgets,...scheduleTools] });
+    const runtimeAgent = new Agent<AgentRunContext>({ name: agent.name, instructions, model: resolved.model, modelSettings: resolved.settings, tools: [...basic.tools, ...integration.tools, ...(browser?.tools || []),...(appTools?.tools||[]),...widgets,...scheduleTools,...executionTools] });
     const runner = new Runner({ tracingDisabled: true, traceIncludeSensitiveData: false });
     const history: AgentInputItem[] = input.messages.map(message => message.role === "user" ? { role: "user", content: message.content } : { role: "assistant", status: "completed", content: [{ type: "output_text", text: message.content }] });
     return {
