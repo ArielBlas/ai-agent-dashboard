@@ -45,6 +45,7 @@ export const userProfiles = pgTable("user_profiles", {
 export type UserProfile = typeof userProfiles.$inferSelect;
 
 export const dashboards = pgTable("dashboards", {
+  background:jsonb("background"),
   id: uuid("id").defaultRandom().primaryKey(),
   ownerId: text("owner_id")
     .notNull()
@@ -161,6 +162,7 @@ export const widgetProposals = pgTable("widget_proposals", {
   targetWidgetId:uuid("target_widget_id"),expectedVersion:integer("expected_version"),widgetId:uuid("widget_id"),createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),
 });
 export const widgets = pgTable("widgets", {
+  appearance:jsonb("appearance"),gridCell:jsonb("grid_cell"),
   id:uuid("id").defaultRandom().primaryKey(),ownerId:text("owner_id").notNull().references(()=>userProfiles.id,{onDelete:"cascade"}),
   agentId:uuid("agent_id").notNull().references(()=>aiAgents.id,{onDelete:"cascade"}),dashboardId:uuid("dashboard_id").notNull().references(()=>dashboards.id,{onDelete:"cascade"}),
   originProposalId:uuid("origin_proposal_id").unique().references(()=>widgetProposals.id,{onDelete:"set null"}),data:jsonb("data").notNull(),design:jsonb("design").notNull(),layouts:jsonb("layouts").notNull(),

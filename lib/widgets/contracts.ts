@@ -30,7 +30,7 @@ export type WidgetData=z.infer<typeof widgetDataSchema>;
 export type WidgetDesign=z.infer<typeof designSchema>;
 export type WidgetSchedule=z.infer<typeof scheduleSchema>;
 export const sizeLayouts={small:{metricLimit:1,itemLimit:3,chartHeight:80},medium:{metricLimit:3,itemLimit:5,chartHeight:124},large:{metricLimit:6,itemLimit:20,chartHeight:180}} as const;
-export type WidgetRecord={id:string;agentId:string;dashboardId:string;data:WidgetData;design:WidgetDesign;size:WidgetSize;layouts:typeof sizeLayouts;schedule:WidgetSchedule;scheduleStatus:string;refreshStatus:string;error:string|null;dataUpdatedAt:string;updatedAt:string;version:number};
+export type WidgetRecord={appearance?:import("./design").Appearance|null;cell?:import("./design").Cell|null;id:string;agentId:string;dashboardId:string;data:WidgetData;design:WidgetDesign;size:WidgetSize;layouts:typeof sizeLayouts;schedule:WidgetSchedule;scheduleStatus:string;refreshStatus:string;error:string|null;dataUpdatedAt:string;updatedAt:string;version:number};
 export type WidgetProposal={id:string;agentId:string;status:"suggested"|"accepted"|"designed"|"applied"|"dismissed";data:WidgetData;schedule:WidgetSchedule;designs:WidgetDesign[];targetWidgetId:string|null;widgetId:string|null;expectedVersion:number|null;removed:boolean};
 // Historical chat snapshots must not roll a reviewed card back to an earlier phase.
 export function reconcileProposal(current:WidgetProposal,incoming:WidgetProposal):WidgetProposal {

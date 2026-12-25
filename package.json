@@ -18,7 +18,7 @@
     "db:migrate:agents": "node scripts/migrate-agents.mjs",
     "test:agents": "node scripts/agent-smoke.mjs",
     "db:migrate:runtime": "node scripts/migrate-agent-runtime.mjs",
-    "test:runtime": "node --conditions=react-server --import tsx --test tests/agent-runtime.test.ts tests/browser-runtime.test.ts tests/app-tools.test.ts tests/chat-history.test.ts tests/widgets.test.ts tests/scheduling.test.ts",
+    "test:runtime": "node --conditions=react-server --import tsx --test tests/agent-runtime.test.ts tests/browser-runtime.test.ts tests/app-tools.test.ts tests/chat-history.test.ts tests/widgets.test.ts tests/scheduling.test.ts tests/dashboard-design.test.ts",
     "test:browser:db": "node --conditions=react-server --import tsx scripts/browser-store-smoke.ts",
     "test:apps:db": "node --conditions=react-server --import tsx scripts/apps-store-smoke.ts",
     "test:apps:connect": "node --conditions=react-server --import tsx scripts/apps-connect-smoke.ts",

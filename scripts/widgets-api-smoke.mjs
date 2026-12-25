@@ -100,6 +100,14 @@ try{
   const dashboardWidgets=await (await request(`/api/widgets?dashboardId=${saved.widget.dashboardId}`)).json(),chatWidgets=await (await request(`/api/widgets?agentId=${agent.id}`)).json();assert.deepEqual(dashboardWidgets.widgets,chatWidgets.widgets);assert.ok(chatWidgets.runs.length>=3);assert.ok(chatWidgets.runs.some(run=>run.status==="error"));
   const history=await (await request(`/api/agents/${agent.id}/history`)).json();assert.ok(history.messages.some(message=>message.metadata.widgetProposals?.length));
   console.log("PASS: real SDK widget suggestions/design cards, consent, default sizes, authenticated mutations, schedule creation, signed refresh/deduplication, failure data retention, agent edits and shared persisted dashboard/chat data.");
+  const appearance={background:{mode:'gradient',color:'#ffffff',second:'#ddeaff',image:''},radius:24,padding:20,shadow:'soft',border:'#e1e7f2',text:'#253550',fontSize:14,font:'inherit',align:'left',title:true,icon:true,updated:true,italic:false};
+  assert.equal((await request(widgetPath,{appearance},'PATCH')).status,200);assert.deepEqual((await (await request(widgetPath)).json()).widget.appearance,appearance);
+  const cell={id:saved.widget.id,x:2,y:3,w:4,h:5,locked:true};assert.equal((await request('/api/dashboard-design',{cells:[cell],background:appearance.background},'PATCH')).status,200);
+  assert.deepEqual((await (await request(widgetPath)).json()).widget.cell,cell);assert.equal((await request(widgetPath,{size:'large'},'PATCH')).status,409);
+  assert.deepEqual((await (await request('/api/dashboard-design')).json()).background,appearance.background);
+  const duplicate=await (await request(widgetPath,{action:'duplicate'})).json();assert.ok(duplicate.widget.id!==saved.widget.id);assert.equal(duplicate.widget.schedule.frequency,'none');await request(`/api/widgets/${duplicate.widget.id}`,undefined,'DELETE');
+  assert.equal((await request(widgetPath,{appearance:null},'PATCH')).status,200);assert.equal((await (await request(widgetPath)).json()).widget.appearance,null);
+  console.log('PASS: persisted appearance, snapped layout, lock enforcement, dashboard background, duplication without schedules and design reset.');
   if(process.env.WIDGET_VISUAL==="1"){
     console.log(`VISUAL_READY email=${email} agent=${agent.id} url=${origin} close=/tmp/finish-widget-visual`);
     for(let i=0;i<600&&!existsSync("/tmp/finish-widget-visual");i++)await pause(1000);
