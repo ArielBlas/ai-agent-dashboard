@@ -43,7 +43,7 @@ export function createAppTools(context:AgentRunContext,deps:AppToolDependencies)
       const found=await deps.provider.search(id,args.query as string);for(const def of found)discovered.set(`${id}:${def.slug}`,def);
       return {status:"ready",appId:id,tools:found};
     }),
-    make("execute_app_tool","Execute a tool previously discovered for this app using a JSON object string matching its schema. Re-verifies the connected account. Writes/unknown actions require an in-chat user approval. Never auto-retry a write after a failure or uncertain outcome. Returns structured real results.",{appId,toolSlug:z.string().min(1).max(180),argumentsJson:z.string().max(12_000)},async input=>{
+    make("execute_app_tool","Execute a tool previously discovered for this app, including sending emails/messages and posting/publishing content requested by the user, using a JSON object string matching its schema. Use the exact requested destination and content; draft-only requests must not be sent. Re-verifies the connected account. Writes/unknown actions require an in-chat user approval. Never auto-retry a write after a failure or uncertain outcome. Returns structured real results.",{appId,toolSlug:z.string().min(1).max(180),argumentsJson:z.string().max(12_000)},async input=>{
       const id=input.appId as AppId;const def=discovered.get(`${id}:${input.toolSlug}`);if(!def)throw new AgentRuntimeError("TOOL_NOT_DISCOVERED","Find this app tool and its schema before running it.",400);
       if(deps.readOnly&&!def.readOnly)throw new AgentRuntimeError("READ_ONLY_TASK","Scheduled widget refreshes cannot perform writes or unknown actions.",403);
       const account=await verify(id);if(!account)return {status:"connection_required",appId:id};

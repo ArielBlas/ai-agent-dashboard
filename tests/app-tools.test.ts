@@ -5,6 +5,7 @@ import { ScriptedModel,modelResponse,functionCall,assistantMessage } from "@open
 import { prepareAgentRun } from "../lib/agent-runtime/runner";
 import type { AppToolDependencies } from "../lib/agent-runtime/app-tools";
 import { appResult,appResponseFailed,safeAppData } from "../lib/apps/result";
+import { buildAgentInstructions } from "../lib/agent-runtime/instructions";
 import { apps } from "../lib/apps/catalog";
 import type { AppCard,AppApproval } from "../lib/apps/contracts";
 import type { AgentDetails } from "../lib/agent-options";
@@ -31,3 +32,27 @@ test("provider failures update the running card, sanitize errors and block write
 test("cancellation during app approval cleans up without performing a write",async()=>{const f=fixture(false);const controller=new AbortController();f.setDecision("pending");f.deps.onApproval=()=>controller.abort();await assert.rejects(collect(await prepare(new ScriptedModel([search(),execute(),done()]),f.deps,controller.signal)));assert.equal(f.log.executions,0);assert.equal(f.log.closed,1);});
 test("structured responses unwrap MCP data, exclude secrets and recognize provider failures",()=>{const result=appResult({content:[{type:"text",text:JSON.stringify({data:{messages:[{subject:"Hello",access_token:"hidden"}]}})}]});assert.equal(result.rows?.[0].subject,"Hello");assert.doesNotMatch(JSON.stringify(result),/hidden|access_token/);assert.deepEqual(safeAppData({authorization:"secret",title:"Safe"}),{title:"Safe"});assert.equal(appResponseFailed({content:[{type:"text",text:'{"successful":false,"error":"private upstream"}'}]}),true);assert.equal(appResponseFailed({data:{messages:[]}}),false);});
 test("scheduled read-only tasks reject writes without showing or bypassing approvals",async()=>{const f=fixture(false);f.deps.readOnly=true;await collect(await prepare(new ScriptedModel([search(),execute(),done()]),f.deps));assert.equal(f.log.executions,0);assert.equal(f.log.approvals,0);assert.ok(f.log.cards.some(card=>card.code==="READ_ONLY_TASK"));});
+
+test("send and publish instructions distinguish execution from drafts and require verified outcomes",()=>{
+  const instructions=buildAgentInstructions(agent,["request_app_connection"],"concise");
+  assert.match(instructions,/Sending and publishing are supported actions when the user requests them/);
+  assert.match(instructions,/A request to draft, summarize or review does not authorize sending or publishing/);
+  assert.match(instructions,/exact destination and content/);
+  assert.match(instructions,/do not resend automatically/);
+});
+test("requested email sends and channel posts execute exact reviewed arguments once",async()=>{
+  for(const action of [
+    {appId:"gmail" as const,slug:"GMAIL_SEND_EMAIL",args:{to:"teammate@example.com",subject:"Update",body:"The release is ready."}},
+    {appId:"slack" as const,slug:"SLACK_POST_MESSAGE",args:{channel:"C123",text:"The release is ready."}},
+  ]){
+    const f=fixture(false);let reviewed:unknown;let executed:unknown;
+    f.deps.provider.search=async()=>[{slug:action.slug,name:action.slug,description:"Send requested content",readOnly:false,inputSchema:{type:"object",properties:Object.fromEntries(Object.keys(action.args).map(key=>[key,{type:"string"}])),required:Object.keys(action.args),additionalProperties:false}}];
+    f.deps.onApproval=approval=>{assert.equal(f.log.executions,0);reviewed=approval.arguments;};
+    f.deps.provider.execute=async(_owner,account,def,args)=>{assert.equal(account.appId,action.appId);assert.equal(def.slug,action.slug);executed=args;f.log.executions++;return {data:{id:"sent-123"}};};
+    const discover=modelResponse([functionCall("find_app_tools",{appId:action.appId,query:"send or post requested message"},{callId:randomUUID()})]);
+    const submit=()=>modelResponse([functionCall("execute_app_tool",{appId:action.appId,toolSlug:action.slug,argumentsJson:JSON.stringify(action.args)},{callId:randomUUID()})]);
+    await collect(await prepare(new ScriptedModel([discover,submit(),submit(),done()]),f.deps));
+    assert.deepEqual(reviewed,action.args);assert.deepEqual(executed,action.args);assert.equal(f.log.approvals,1);assert.equal(f.log.executions,1);
+    assert.ok(f.log.cards.some(card=>card.status==="success"));
+  }
+});
