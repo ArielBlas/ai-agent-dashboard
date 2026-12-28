@@ -105,9 +105,30 @@ try{
   const cell={id:saved.widget.id,x:2,y:3,w:4,h:5,locked:true};assert.equal((await request('/api/dashboard-design',{cells:[cell],background:appearance.background},'PATCH')).status,200);
   assert.deepEqual((await (await request(widgetPath)).json()).widget.cell,cell);assert.equal((await request(widgetPath,{size:'large'},'PATCH')).status,409);
   assert.deepEqual((await (await request('/api/dashboard-design')).json()).background,appearance.background);
-  const duplicate=await (await request(widgetPath,{action:'duplicate'})).json();assert.ok(duplicate.widget.id!==saved.widget.id);assert.equal(duplicate.widget.schedule.frequency,'none');await request(`/api/widgets/${duplicate.widget.id}`,undefined,'DELETE');
+  // Invalid snapshots must roll back appearance and background as well as layout.
+  const changedAppearance={...appearance,radius:32};
+  const stale=await request('/api/dashboard-design',{cells:[],widget:{id:saved.widget.id,appearance:changedAppearance},background:{...appearance.background,color:'#112233'}},'PATCH');
+  assert.equal(stale.status,409);assert.equal((await stale.json()).code,'LAYOUT_CHANGED');
+  assert.deepEqual((await (await request(widgetPath)).json()).widget.appearance,appearance);
+  assert.deepEqual((await (await request('/api/dashboard-design')).json()).background,appearance.background);
+  const blocked=await request('/api/dashboard-design',{cells:[{...cell,x:3}],widget:{id:saved.widget.id,appearance:changedAppearance}},'PATCH');
+  assert.equal(blocked.status,409);assert.equal((await blocked.json()).code,'WIDGET_LOCKED');
+  assert.deepEqual((await (await request(widgetPath)).json()).widget.cell,cell);
+  assert.equal((await request('/api/dashboard-design',{cells:[cell],widget:{id:randomUUID(),appearance}},'PATCH')).status,404);
+  assert.equal((await request('/api/dashboard-design',{cells:[cell],widget:{id:saved.widget.id,appearance:changedAppearance}},'PATCH',{origin:'https://bad.example'})).status,403);
+  const unlocked={...cell,x:3,locked:false};
+  assert.equal((await request('/api/dashboard-design',{cells:[unlocked],widget:{id:saved.widget.id,appearance:changedAppearance}},'PATCH')).status,200);
+  const updatedDesign=(await (await request(widgetPath)).json()).widget;
+  assert.deepEqual(updatedDesign.cell,unlocked);assert.deepEqual(updatedDesign.appearance,changedAppearance);
+  assert.equal((await request(widgetPath,{size:'large'},'PATCH')).status,200);
+  const resized=(await (await request(widgetPath)).json()).widget;assert.equal(resized.size,'large');assert.equal(resized.cell.w,12);assert.equal(resized.cell.h,7);
+  const duplicate=await (await request(widgetPath,{action:'duplicate'})).json();assert.ok(duplicate.widget.id!==saved.widget.id);assert.equal(duplicate.widget.schedule.frequency,'none');
+  const conflict=await request('/api/dashboard-design',{cells:[{...resized.cell,locked:true},{...resized.cell,id:duplicate.widget.id,locked:true}]},'PATCH');
+  assert.equal(conflict.status,409);assert.equal((await conflict.json()).code,'LOCKED_WIDGET_OVERLAP');
+  assert.deepEqual((await (await request(widgetPath)).json()).widget.cell,resized.cell);
+  await request(`/api/widgets/${duplicate.widget.id}`,undefined,'DELETE');
   assert.equal((await request(widgetPath,{appearance:null},'PATCH')).status,200);assert.equal((await (await request(widgetPath)).json()).widget.appearance,null);
-  console.log('PASS: persisted appearance, snapped layout, lock enforcement, dashboard background, duplication without schedules and design reset.');
+  console.log('PASS: persisted appearance, snapped layout, atomic rollback, lock enforcement, dashboard background, duplication without schedules and design reset.');
   if(process.env.WIDGET_VISUAL==="1"){
     console.log(`VISUAL_READY email=${email} agent=${agent.id} url=${origin} close=/tmp/finish-widget-visual`);
     for(let i=0;i<600&&!existsSync("/tmp/finish-widget-visual");i++)await pause(1000);

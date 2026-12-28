@@ -2,6 +2,8 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { AgentRuntimeError } from "@/lib/agent-runtime/errors";
+import { z } from "zod";
+import { arrange, cellSchema, initialCells, type Cell, type Appearance } from "./design";
 import { designsSchema,sizeLayouts,widgetDataSchema,scheduleSchema,type WidgetData,type WidgetDesign,type WidgetProposal,type WidgetRecord,type WidgetSchedule,type WidgetSize } from "./contracts";
 type Row=Record<string,unknown>;
 const json=(value:unknown)=>JSON.stringify(value);
@@ -63,7 +65,28 @@ export async function selectDesign(owner:string,id:string,choice:number){
   return getWidget(owner,result);
 }
 export async function resizeWidget(owner:string,id:string,size:WidgetSize){
-  await getWidget(owner,id);await db.execute(sql`UPDATE widgets SET size=${size},updated_at=now() WHERE id=${id}::uuid AND owner_id=${owner} AND deleted_at IS NULL`);return getWidget(owner,id);
+  return updateWidgetDesign(owner,id,{size});
+}
+export async function updateWidgetDesign(owner:string,id:string,input:{size?:WidgetSize;appearance?:Appearance|null}){
+  await db.transaction(async tx=>{
+    // Use the same lock order as dashboard layout saves; check locks after acquiring it.
+    const [dashboard]=await tx.execute(sql`SELECT id FROM dashboards WHERE owner_id=${owner} FOR UPDATE`);
+    if(!dashboard)throw new AgentRuntimeError("WIDGET_NOT_FOUND","Widget not found.",404);
+    const rows=await tx.execute(sql`SELECT id,size,grid_cell FROM widgets WHERE dashboard_id=${dashboard.id}::uuid AND owner_id=${owner} AND deleted_at IS NULL ORDER BY created_at DESC,id FOR UPDATE`);
+    const original=rows.find(row=>String(row.id)===id);
+    if(!original)throw new AgentRuntimeError("WIDGET_NOT_FOUND","Widget not found.",404);
+    if(input.size){
+      if((original.grid_cell as Cell|null)?.locked)throw new AgentRuntimeError("WIDGET_LOCKED","Unlock this widget before resizing it.",409);
+      const cells=initialCells(rows.map(row=>({id:String(row.id),size:String(row.size),cell:row.grid_cell as Cell|null})));
+      const current=cells.find(cell=>cell.id===id)!;
+      const w=input.size==='small'?4:input.size==='large'?12:6;
+      const changed={...current,x:Math.min(current.x,12-w),w,h:input.size==='small'?3:input.size==='large'?7:5};
+      for(const cell of z.array(cellSchema).parse(arrange(cells,changed)))await tx.execute(sql`UPDATE widgets SET grid_cell=${json(cell)}::jsonb,updated_at=now() WHERE id=${cell.id}::uuid AND owner_id=${owner}`);
+      await tx.execute(sql`UPDATE widgets SET size=${input.size},updated_at=now() WHERE id=${id}::uuid AND owner_id=${owner}`);
+    }
+    if(input.appearance!==undefined)await tx.execute(sql`UPDATE widgets SET appearance=${json(input.appearance)}::jsonb,updated_at=now() WHERE id=${id}::uuid AND owner_id=${owner}`);
+  });
+  return getWidget(owner,id);
 }
 export async function deleteWidget(owner:string,id:string){
   // Tombstones stop delayed schedule deliveries and prevent old cards from recreating widgets.
